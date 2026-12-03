@@ -2,11 +2,8 @@
 /**
  * Import Impact — the ONE source of truth for "what will this import change?".
  *
- * Two surfaces consume it and must never disagree:
- *   - the `zipai/import-html` MCP ability, which returns the list to an AI
- *     client and refuses to write until the client comes back with a token;
- *   - the in-panel import wizard, which renders it under the layout options
- *     (via `ZIPAI_CONFIG.importImpact`, so there is no second copy in JSX).
+ * The in-panel import wizard renders it under the layout options (via
+ * `ZIPAI_CONFIG.importImpact`, so there is no second copy in JSX).
  *
  * The wording is derived from what `@bsf/wp-importer`'s committer ACTUALLY
  * writes per mode — shared template parts (`writeSiteChrome`), the global Global
@@ -25,12 +22,6 @@ defined( 'ABSPATH' ) || exit;
  * Truthful per-layout impact statements for an HTML import.
  */
 class Import_Impact {
-
-	/**
-	 * Layouts that change state beyond the new page. `match_site` only adds a
-	 * page, so it is absent by design.
-	 */
-	const CONFIRMABLE = array( 'standalone', 'replace_site' );
 
 	/**
 	 * Layouts that overwrite state which existed before the import — their
@@ -90,17 +81,6 @@ class Import_Impact {
 			$all[ $layout ] = self::for_layout( $layout );
 		}
 		return $all;
-	}
-
-	/**
-	 * Whether a request needs explicit confirmation before it may write.
-	 *
-	 * @param string $layout       Requested layout.
-	 * @param bool   $set_homepage Whether the front page would change.
-	 * @return bool
-	 */
-	public static function needs_confirmation( string $layout, bool $set_homepage = false ) {
-		return in_array( $layout, self::CONFIRMABLE, true ) || $set_homepage;
 	}
 
 	/**

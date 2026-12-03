@@ -511,6 +511,30 @@ return;
                 return;
             }
 
+            // Resume design param: ?zipwp_resume_design
+            if ( urlParams.has( 'zipwp_resume_design' ) ) {
+                urlParams.delete( 'zipwp_resume_design' );
+                const cleanUrl = window.location.pathname +
+                    ( urlParams.toString() ? '?' + urlParams.toString() : '' ) +
+                    window.location.hash;
+                window.history.replaceState( {}, '', cleanUrl );
+                try {
+                    sessionStorage.setItem( 'zipaiResumeDesign', 'true:' + Date.now() );
+                } catch ( e ) {}
+                try {
+                    window.dispatchEvent( new CustomEvent( 'zipai:resume-design' ) );
+                } catch ( e ) {}
+                this._autoOpened = true;
+                if ( this.config.displayMode !== 'fullpage' ) {
+                    // eslint-disable-next-line no-redeclare, no-var
+                    var self = this;
+                    setTimeout( function() {
+                        self.togglePanel();
+                    }, 300 );
+                }
+                return;
+            }
+
             // New param: ?auto_open=true&prompt=...
             if ( urlParams.get( 'auto_open' ) === 'true' ) {
                 const prompt = urlParams.get( 'prompt' ) || '';

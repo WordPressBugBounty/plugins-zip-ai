@@ -32,6 +32,13 @@ zip_ai_delete_option( 'zip_ai_settings' );
 zip_ai_delete_option( 'zip_ai_audit_log' );
 zip_ai_delete_option( 'zip_ai_encryption_key' );
 zip_ai_delete_option( 'zip_ai_brand_context' );
+// The direct MCP connection's switch, from before the hosted MCP replaced it.
+zip_ai_delete_option( 'zipai_external_mcp_enabled' );
+zip_ai_delete_option( 'zip_ai_connection_passwords_revoked' );
+
+// The direct MCP connection's Application Passwords, should any be left.
+require_once __DIR__ . '/inc/core/helper.php';
+\ZipAI\MCP\Classes\Core\Helper::revoke_connection_app_passwords();
 
 // Transients.
 delete_transient( 'zip_ai_last_scan_time' );

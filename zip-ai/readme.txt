@@ -4,7 +4,7 @@ Tags: ai website builder, website builder, wordpress ai, ai agent, gutenberg
 Requires at least: 6.4
 Tested up to: 7.0
 Requires PHP: 7.4
-Stable tag: 0.0.24
+Stable tag: 0.0.25
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 Donate link: https://www.paypal.me/BrainstormForce
@@ -199,6 +199,14 @@ Please report security bugs found in the source code of the ZIP AI plugin throug
 1. Chat with ZIP AI directly inside your WordPress dashboard to build and edit your site.
 
 == Changelog ==
+
+= 0.0.25 - December 2, 2026 =
+- New: Connect Claude, ChatGPT, Cursor and other AI apps to all your sites with one hosted address; the old per-site connection's Application Passwords are revoked.
+- New: Pick up an unfinished design where you left off.
+- Improvement: The Design panel has search, labelled tabs, page backgrounds, eyebrows, highlighted words, your own colours and fonts, and looks drawn as in the wizard.
+- Improvement: Tap the mic once to talk, and the editor shows one pop-up at a time.
+- Fix: A website build shows its progress card with a row for each page.
+- Fix: The design editor shows a slider's slides per view and a library button's new colour.
 
 = 0.0.24 - November 26, 2026 =
 - Improvement: A slider you add in chat keeps its slides per view and spacing on tablet and phone.

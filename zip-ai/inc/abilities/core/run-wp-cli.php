@@ -106,7 +106,7 @@ class RunWpCli extends Abstract_Ability {
 			. "\n" . '  theme get [<slug>] [--format=json]'
 			. "\n" . '  option get <key>'
 			. "\n" . '  option list [--search=pattern]'
-			. "\n" . '  post list [--post_type=…] [--post_status=…] [--per_page=…] [--page=…] [--fields=ID,post_title,…] [--format=json|count]'
+			. "\n" . '  post list [--post_type=…] [--post_status=…] [--post_mime_type=image|application/pdf|…] [--per_page=…] [--page=…] [--fields=ID,post_title,…] [--format=json|count]'
 			. "\n" . '            — paginated: returns `data.pagination` {total,total_pages,page,per_page,has_more}. Use --format=count for the total only; page through with --page when has_more is true.'
 			. "\n" . '  post get <ID> [--fields=…] [--format=json]'
 			. "\n" . '  post meta get <ID> <meta_key>'
@@ -300,16 +300,12 @@ class RunWpCli extends Abstract_Ability {
 		// abilities. This runs in a process where `WP_CLI` is defined.
 		//
 		// `mcp-adapter/execute-ability` refuses anything without
-		// `meta['mcp']['public'] === true`. The ability loader sets it on every
-		// exposed `zipai/*` ability, this one included, while the external MCP
-		// endpoint is switched on (`External_Mcp::is_enabled()`,
-		// `External_Tool_Policy::is_exposed()`). So this path is reachable
-		// whenever that toggle is on. Do not treat it as unreachable.
+		// `meta['mcp']['public'] === true`, which no `zipai/*` ability carries, so
+		// this path should never run one. The guard stays: it costs nothing and
+		// holds if an ability is ever exposed there.
 		//
 		// The MCP-context flag of `Protected_Options_Filter` is entered by
-		// `Rest_Api::handle_mcp_request`, and by `External_Mcp::enter_protected_context`
-		// for every call on this plugin's adapter server and for a call on any
-		// other adapter server that runs a `zipai/*` ability, this one included.
+		// `Rest_Api::handle_mcp_request`.
 		if ( defined( 'WP_CLI' ) && WP_CLI && class_exists( '\WP_CLI' ) ) {
 			$families = array_column( $this->candidate_positionals( $args ), 0 );
 			if ( ! in_array( 'search-replace', $families, true ) ) {
@@ -1582,6 +1578,10 @@ class RunWpCli extends Abstract_Ability {
 		);
 		if ( ! empty( $flags['s'] ) ) {
 			$query_args['s'] = Utils::to_str( $flags['s'] );
+		}
+		// `--post_mime_type=image` matches every image/* type (WP_Query semantics).
+		if ( ! empty( $flags['post_mime_type'] ) ) {
+			$query_args['post_mime_type'] = Utils::to_str( $flags['post_mime_type'] );
 		}
 
 		// `--format=count`: mirror WP-CLI and return only the total, computed
@@ -3395,6 +3395,7 @@ class RunWpCli extends Abstract_Ability {
 			'post_title'     => $post->post_title,
 			'post_status'    => $post->post_status,
 			'post_type'      => $post->post_type,
+			'post_mime_type' => $post->post_mime_type,
 			'post_date'      => $post->post_date,
 			'post_modified'  => $post->post_modified,
 			'post_author'    => (int) $post->post_author,

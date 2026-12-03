@@ -473,51 +473,6 @@ class Helper {
 	}
 
 	/**
-	 * Re-mint the site's WordPress Application Password and re-bind it to the
-	 * server. This replaces whatever is on file.
-	 *
-	 * This is the recovery path for the one failure this binding has. The stored
-	 * credential can stop working. Someone revoked the password in Profile then
-	 * Application Passwords. Or a restore or migration left a header whose
-	 * password no longer exists. The server then gets 401 on every write into
-	 * the site. The import cannot proceed. Only WordPress-side code holds the
-	 * admin identity needed to issue a new one.
-	 *
-	 * This method revokes first, deliberately. `ensure_app_password_provisioned()`
-	 * is idempotent. Without the revoke, it would re-push the SAME dead header
-	 * when the stored uuid still resolves.
-	 *
-	 * @since 0.0.8
-	 * @return bool True when a fresh credential is minted AND accepted by the server.
-	 */
-	public static function reprovision_app_password() {
-		// Revoking is destructive and UNCONDITIONAL. It deletes the password,
-		// unbinds it server-side and clears the local rows. So refuse before
-		// touching anything unless this context can mint the replacement.
-		// `ensure_app_password_provisioned()` requires `manage_options` on the
-		// current user. It also requires Application Passwords to be available.
-		// Reaching those checks after the revoke would leave the site
-		// disconnected from every door (wizard, chat, MCP). There would be no
-		// way back except a manual reconnect. The MCP import door calls this
-		// under a caller who only needs `publish_pages`.
-		if ( ! current_user_can( 'manage_options' )
-			|| ! function_exists( 'wp_is_application_passwords_available' )
-			|| ! wp_is_application_passwords_available() ) {
-			return false;
-		}
-
-		// Best-effort: a uuid that no longer exists simply returns false here, and
-		// the point is only to clear the local record so a fresh mint happens.
-		self::revoke_app_password();
-
-		// `bound` is the server's acceptance of the push `ensure…` already made —
-		// re-pushing the same header here would just bind the same value twice.
-		$provisioned = self::ensure_app_password_provisioned();
-
-		return ! empty( $provisioned['success'] ) && ! empty( $provisioned['bound'] );
-	}
-
-	/**
 	 * Revoke the stored Application Password (if any) and clear its
 	 * settings rows. Called from the disconnect AJAX handler.
 	 *
@@ -828,5 +783,38 @@ class Helper {
 		}
 		$file = \ZipAI\MCP\Classes\Abilities\Zipai\System\PluginResolver::resolve_plugin_file( $slug );
 		return null !== $file && false !== strpos( $file, '/' ) ? $file : null;
+	}
+
+	/**
+	 * Revoke every Application Password the retired Connection screen made
+	 * (app_id `zip-ai-connection-…`): each is an administrator credential an
+	 * owner pasted into an AI client, with no screen left to revoke it from.
+	 * The plugin's own credential (app_id `zip-ai-<uuid>`) is kept.
+	 *
+	 * @return void
+	 */
+	public static function revoke_connection_app_passwords() {
+		if ( ! class_exists( '\WP_Application_Passwords' ) ) {
+			return;
+		}
+		$user_ids = get_users(
+			array(
+				// phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key -- one-off cleanup, only users with application passwords.
+				'meta_key' => \WP_Application_Passwords::USERMETA_KEY_APPLICATION_PASSWORDS,
+				'fields'   => 'ID',
+				'blog_id'  => 0,
+			)
+		);
+		foreach ( $user_ids as $user_id ) {
+			if ( ! is_numeric( $user_id ) ) {
+				continue;
+			}
+			$user_id = (int) $user_id;
+			foreach ( \WP_Application_Passwords::get_user_application_passwords( $user_id ) as $password ) {
+				if ( 0 === strpos( (string) $password['app_id'], 'zip-ai-connection-' ) ) {
+					\WP_Application_Passwords::delete_application_password( $user_id, $password['uuid'] );
+				}
+			}
+		}
 	}
 }

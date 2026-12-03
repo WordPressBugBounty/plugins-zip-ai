@@ -1,7 +1,7 @@
 /*!
  * ZipWP MCP - Combined JavaScript
- * Version: 0.0.24
- * Build: 2026-11-26 09:22:16
+ * Version: 0.0.25
+ * Build: 2026-12-02 13:38:55
  */
 
 /**

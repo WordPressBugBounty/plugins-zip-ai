@@ -502,21 +502,13 @@ body.zip-ai-popover-mode .zipwp-popover-resize--se { bottom: -4px; right: -4px; 
     left: 0px;
     right: 0px;
 }
+:is(#chat-assistant-root, #zip-ai-snippets-root) .inset-x-3{
+    left: 0.75rem;
+    right: 0.75rem;
+}
 :is(#chat-assistant-root, #zip-ai-snippets-root) .inset-x-\[4\%\]{
     left: 4%;
     right: 4%;
-}
-:is(#chat-assistant-root, #zip-ai-snippets-root) .inset-x-\[6px\]{
-    left: 6px;
-    right: 6px;
-}
-:is(#chat-assistant-root, #zip-ai-snippets-root) .inset-x-\[8px\]{
-    left: 8px;
-    right: 8px;
-}
-:is(#chat-assistant-root, #zip-ai-snippets-root) .inset-y-0{
-    top: 0px;
-    bottom: 0px;
 }
 :is(#chat-assistant-root, #zip-ai-snippets-root) .inset-y-\[5px\]{
     top: 5px;
@@ -525,23 +517,11 @@ body.zip-ai-popover-mode .zipwp-popover-resize--se { bottom: -4px; right: -4px; 
 :is(#chat-assistant-root, #zip-ai-snippets-root) .-bottom-0\.5{
     bottom: -0.125rem;
 }
-:is(#chat-assistant-root, #zip-ai-snippets-root) .-bottom-2{
-    bottom: -0.5rem;
-}
-:is(#chat-assistant-root, #zip-ai-snippets-root) .-bottom-3{
-    bottom: -0.75rem;
-}
 :is(#chat-assistant-root, #zip-ai-snippets-root) .-bottom-px{
     bottom: -1px;
 }
 :is(#chat-assistant-root, #zip-ai-snippets-root) .-left-0\.5{
     left: -0.125rem;
-}
-:is(#chat-assistant-root, #zip-ai-snippets-root) .-left-1{
-    left: -0.25rem;
-}
-:is(#chat-assistant-root, #zip-ai-snippets-root) .-left-2{
-    left: -0.5rem;
 }
 :is(#chat-assistant-root, #zip-ai-snippets-root) .-right-1\.5{
     right: -0.375rem;
@@ -555,20 +535,11 @@ body.zip-ai-popover-mode .zipwp-popover-resize--se { bottom: -4px; right: -4px; 
 :is(#chat-assistant-root, #zip-ai-snippets-root) .bottom-0{
     bottom: 0px;
 }
-:is(#chat-assistant-root, #zip-ai-snippets-root) .bottom-1{
-    bottom: 0.25rem;
-}
 :is(#chat-assistant-root, #zip-ai-snippets-root) .bottom-2{
     bottom: 0.5rem;
 }
 :is(#chat-assistant-root, #zip-ai-snippets-root) .bottom-3{
     bottom: 0.75rem;
-}
-:is(#chat-assistant-root, #zip-ai-snippets-root) .bottom-\[2px\]{
-    bottom: 2px;
-}
-:is(#chat-assistant-root, #zip-ai-snippets-root) .bottom-\[3px\]{
-    bottom: 3px;
 }
 :is(#chat-assistant-root, #zip-ai-snippets-root) .bottom-\[4\%\]{
     bottom: 4%;
@@ -584,6 +555,9 @@ body.zip-ai-popover-mode .zipwp-popover-resize--se { bottom: -4px; right: -4px; 
 }
 :is(#chat-assistant-root, #zip-ai-snippets-root) .left-1{
     left: 0.25rem;
+}
+:is(#chat-assistant-root, #zip-ai-snippets-root) .left-1\.5{
+    left: 0.375rem;
 }
 :is(#chat-assistant-root, #zip-ai-snippets-root) .left-1\/2{
     left: 50%;
@@ -672,8 +646,8 @@ body.zip-ai-popover-mode .zipwp-popover-resize--se { bottom: -4px; right: -4px; 
 :is(#chat-assistant-root, #zip-ai-snippets-root) .top-\[34px\]{
     top: 34px;
 }
-:is(#chat-assistant-root, #zip-ai-snippets-root) .top-\[3px\]{
-    top: 3px;
+:is(#chat-assistant-root, #zip-ai-snippets-root) .top-\[42px\]{
+    top: 42px;
 }
 :is(#chat-assistant-root, #zip-ai-snippets-root) .top-\[50\%\]{
     top: 50%;
@@ -701,6 +675,9 @@ body.zip-ai-popover-mode .zipwp-popover-resize--se { bottom: -4px; right: -4px; 
 }
 :is(#chat-assistant-root, #zip-ai-snippets-root) .z-10{
     z-index: 10;
+}
+:is(#chat-assistant-root, #zip-ai-snippets-root) .z-20{
+    z-index: 20;
 }
 :is(#chat-assistant-root, #zip-ai-snippets-root) .z-30{
     z-index: 30;
@@ -743,6 +720,9 @@ body.zip-ai-popover-mode .zipwp-popover-resize--se { bottom: -4px; right: -4px; 
 }
 :is(#chat-assistant-root, #zip-ai-snippets-root) .z-\[2\]{
     z-index: 2;
+}
+:is(#chat-assistant-root, #zip-ai-snippets-root) .z-\[5\]{
+    z-index: 5;
 }
 :is(#chat-assistant-root, #zip-ai-snippets-root) .z-\[999998\]{
     z-index: 999998;
@@ -863,6 +843,9 @@ body.zip-ai-popover-mode .zipwp-popover-resize--se { bottom: -4px; right: -4px; 
 }
 :is(#chat-assistant-root, #zip-ai-snippets-root) .-mb-1{
     margin-bottom: -0.25rem;
+}
+:is(#chat-assistant-root, #zip-ai-snippets-root) .-ml-1{
+    margin-left: -0.25rem;
 }
 :is(#chat-assistant-root, #zip-ai-snippets-root) .-ml-1\.5{
     margin-left: -0.375rem;
@@ -1106,6 +1089,10 @@ body.zip-ai-popover-mode .zipwp-popover-resize--se { bottom: -4px; right: -4px; 
     width: 1.75rem;
     height: 1.75rem;
 }
+:is(#chat-assistant-root, #zip-ai-snippets-root) .size-\[18px\]{
+    width: 18px;
+    height: 18px;
+}
 :is(#chat-assistant-root, #zip-ai-snippets-root) .size-full{
     width: 100%;
     height: 100%;
@@ -1179,20 +1166,11 @@ body.zip-ai-popover-mode .zipwp-popover-resize--se { bottom: -4px; right: -4px; 
 :is(#chat-assistant-root, #zip-ai-snippets-root) .h-\[0\.95em\]{
     height: 0.95em;
 }
-:is(#chat-assistant-root, #zip-ai-snippets-root) .h-\[1\.5px\]{
-    height: 1.5px;
-}
-:is(#chat-assistant-root, #zip-ai-snippets-root) .h-\[10px\]{
-    height: 10px;
-}
 :is(#chat-assistant-root, #zip-ai-snippets-root) .h-\[112px\]{
     height: 112px;
 }
 :is(#chat-assistant-root, #zip-ai-snippets-root) .h-\[11px\]{
     height: 11px;
-}
-:is(#chat-assistant-root, #zip-ai-snippets-root) .h-\[12px\]{
-    height: 12px;
 }
 :is(#chat-assistant-root, #zip-ai-snippets-root) .h-\[13px\]{
     height: 13px;
@@ -1314,6 +1292,9 @@ body.zip-ai-popover-mode .zipwp-popover-resize--se { bottom: -4px; right: -4px; 
 :is(#chat-assistant-root, #zip-ai-snippets-root) .max-h-\[280px\]{
     max-height: 280px;
 }
+:is(#chat-assistant-root, #zip-ai-snippets-root) .max-h-\[320px\]{
+    max-height: 320px;
+}
 :is(#chat-assistant-root, #zip-ai-snippets-root) .max-h-\[85vh\]{
     max-height: 85vh;
 }
@@ -1377,6 +1358,12 @@ body.zip-ai-popover-mode .zipwp-popover-resize--se { bottom: -4px; right: -4px; 
 :is(#chat-assistant-root, #zip-ai-snippets-root) .min-h-\[44px\]{
     min-height: 44px;
 }
+:is(#chat-assistant-root, #zip-ai-snippets-root) .min-h-\[48px\]{
+    min-height: 48px;
+}
+:is(#chat-assistant-root, #zip-ai-snippets-root) .min-h-\[52px\]{
+    min-height: 52px;
+}
 :is(#chat-assistant-root, #zip-ai-snippets-root) .min-h-\[560px\]{
     min-height: 560px;
 }
@@ -1406,9 +1393,6 @@ body.zip-ai-popover-mode .zipwp-popover-resize--se { bottom: -4px; right: -4px; 
 }
 :is(#chat-assistant-root, #zip-ai-snippets-root) .w-0{
     width: 0px;
-}
-:is(#chat-assistant-root, #zip-ai-snippets-root) .w-1{
-    width: 0.25rem;
 }
 :is(#chat-assistant-root, #zip-ai-snippets-root) .w-1\.5{
     width: 0.375rem;
@@ -1497,9 +1481,6 @@ body.zip-ai-popover-mode .zipwp-popover-resize--se { bottom: -4px; right: -4px; 
 :is(#chat-assistant-root, #zip-ai-snippets-root) .w-\[100px\]{
     width: 100px;
 }
-:is(#chat-assistant-root, #zip-ai-snippets-root) .w-\[10px\]{
-    width: 10px;
-}
 :is(#chat-assistant-root, #zip-ai-snippets-root) .w-\[112px\]{
     width: 112px;
 }
@@ -1514,9 +1495,6 @@ body.zip-ai-popover-mode .zipwp-popover-resize--se { bottom: -4px; right: -4px; 
 }
 :is(#chat-assistant-root, #zip-ai-snippets-root) .w-\[15px\]{
     width: 15px;
-}
-:is(#chat-assistant-root, #zip-ai-snippets-root) .w-\[16px\]{
-    width: 16px;
 }
 :is(#chat-assistant-root, #zip-ai-snippets-root) .w-\[180px\]{
     width: 180px;
@@ -1602,8 +1580,8 @@ body.zip-ai-popover-mode .zipwp-popover-resize--se { bottom: -4px; right: -4px; 
 :is(#chat-assistant-root, #zip-ai-snippets-root) .w-\[60px\]{
     width: 60px;
 }
-:is(#chat-assistant-root, #zip-ai-snippets-root) .w-\[6px\]{
-    width: 6px;
+:is(#chat-assistant-root, #zip-ai-snippets-root) .w-\[68px\]{
+    width: 68px;
 }
 :is(#chat-assistant-root, #zip-ai-snippets-root) .w-\[70\%\]{
     width: 70%;
@@ -1673,6 +1651,9 @@ body.zip-ai-popover-mode .zipwp-popover-resize--se { bottom: -4px; right: -4px; 
 :is(#chat-assistant-root, #zip-ai-snippets-root) .min-w-\[190px\]{
     min-width: 190px;
 }
+:is(#chat-assistant-root, #zip-ai-snippets-root) .min-w-\[200px\]{
+    min-width: 200px;
+}
 :is(#chat-assistant-root, #zip-ai-snippets-root) .min-w-\[220px\]{
     min-width: 220px;
 }
@@ -1736,8 +1717,8 @@ body.zip-ai-popover-mode .zipwp-popover-resize--se { bottom: -4px; right: -4px; 
 :is(#chat-assistant-root, #zip-ai-snippets-root) .max-w-\[520px\]{
     max-width: 520px;
 }
-:is(#chat-assistant-root, #zip-ai-snippets-root) .max-w-\[540px\]{
-    max-width: 540px;
+:is(#chat-assistant-root, #zip-ai-snippets-root) .max-w-\[560px\]{
+    max-width: 560px;
 }
 :is(#chat-assistant-root, #zip-ai-snippets-root) .max-w-\[60\%\]{
     max-width: 60%;
@@ -1756,6 +1737,9 @@ body.zip-ai-popover-mode .zipwp-popover-resize--se { bottom: -4px; right: -4px; 
 }
 :is(#chat-assistant-root, #zip-ai-snippets-root) .max-w-\[7rem\]{
     max-width: 7rem;
+}
+:is(#chat-assistant-root, #zip-ai-snippets-root) .max-w-\[80\%\]{
+    max-width: 80%;
 }
 :is(#chat-assistant-root, #zip-ai-snippets-root) .max-w-\[85\%\]{
     max-width: 85%;
@@ -1819,6 +1803,9 @@ body.zip-ai-popover-mode .zipwp-popover-resize--se { bottom: -4px; right: -4px; 
 }
 :is(#chat-assistant-root, #zip-ai-snippets-root) .basis-\[11\%\]{
     flex-basis: 11%;
+}
+:is(#chat-assistant-root, #zip-ai-snippets-root) .basis-\[200px\]{
+    flex-basis: 200px;
 }
 :is(#chat-assistant-root, #zip-ai-snippets-root) .basis-\[8\%\]{
     flex-basis: 8%;
@@ -1909,10 +1896,6 @@ body.zip-ai-popover-mode .zipwp-popover-resize--se { bottom: -4px; right: -4px; 
     --tw-rotate: -180deg;
     transform: translate(var(--tw-translate-x), var(--tw-translate-y)) rotate(var(--tw-rotate)) skewX(var(--tw-skew-x)) skewY(var(--tw-skew-y)) scaleX(var(--tw-scale-x)) scaleY(var(--tw-scale-y));
 }
-:is(#chat-assistant-root, #zip-ai-snippets-root) .-rotate-6{
-    --tw-rotate: -6deg;
-    transform: translate(var(--tw-translate-x), var(--tw-translate-y)) rotate(var(--tw-rotate)) skewX(var(--tw-skew-x)) skewY(var(--tw-skew-y)) scaleX(var(--tw-scale-x)) scaleY(var(--tw-scale-y));
-}
 :is(#chat-assistant-root, #zip-ai-snippets-root) .-rotate-90{
     --tw-rotate: -90deg;
     transform: translate(var(--tw-translate-x), var(--tw-translate-y)) rotate(var(--tw-rotate)) skewX(var(--tw-skew-x)) skewY(var(--tw-skew-y)) scaleX(var(--tw-scale-x)) scaleY(var(--tw-scale-y));
@@ -1999,23 +1982,6 @@ body.zip-ai-popover-mode .zipwp-popover-resize--se { bottom: -4px; right: -4px; 
 :is(#chat-assistant-root, #zip-ai-snippets-root) .animate-pulse{
     animation: pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
 }
-@keyframes shake{
-
-    0%, 100%{
-        transform: translateX(0);
-    }
-
-    20%, 60%{
-        transform: translateX(-5px);
-    }
-
-    40%, 80%{
-        transform: translateX(5px);
-    }
-}
-:is(#chat-assistant-root, #zip-ai-snippets-root) .animate-shake{
-    animation: shake 0.4s ease-in-out;
-}
 @keyframes spin{
 
     to{
@@ -2045,6 +2011,9 @@ body.zip-ai-popover-mode .zipwp-popover-resize--se { bottom: -4px; right: -4px; 
 }
 :is(#chat-assistant-root, #zip-ai-snippets-root) .cursor-text{
     cursor: text;
+}
+:is(#chat-assistant-root, #zip-ai-snippets-root) .cursor-wait{
+    cursor: wait;
 }
 :is(#chat-assistant-root, #zip-ai-snippets-root) .touch-none{
     touch-action: none;
@@ -2091,9 +2060,6 @@ body.zip-ai-popover-mode .zipwp-popover-resize--se { bottom: -4px; right: -4px; 
 :is(#chat-assistant-root, #zip-ai-snippets-root) .grid-cols-3{
     grid-template-columns: repeat(3, minmax(0, 1fr));
 }
-:is(#chat-assistant-root, #zip-ai-snippets-root) .grid-cols-4{
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-}
 :is(#chat-assistant-root, #zip-ai-snippets-root) .grid-cols-5{
     grid-template-columns: repeat(5, minmax(0, 1fr));
 }
@@ -2114,6 +2080,9 @@ body.zip-ai-popover-mode .zipwp-popover-resize--se { bottom: -4px; right: -4px; 
 }
 :is(#chat-assistant-root, #zip-ai-snippets-root) .flex-row{
     flex-direction: row;
+}
+:is(#chat-assistant-root, #zip-ai-snippets-root) .flex-row-reverse{
+    flex-direction: row-reverse;
 }
 :is(#chat-assistant-root, #zip-ai-snippets-root) .flex-col{
     flex-direction: column;
@@ -2198,6 +2167,9 @@ body.zip-ai-popover-mode .zipwp-popover-resize--se { bottom: -4px; right: -4px; 
 }
 :is(#chat-assistant-root, #zip-ai-snippets-root) .gap-\[2\.5\%\]{
     gap: 2.5%;
+}
+:is(#chat-assistant-root, #zip-ai-snippets-root) .gap-\[2px\]{
+    gap: 2px;
 }
 :is(#chat-assistant-root, #zip-ai-snippets-root) .gap-\[3px\]{
     gap: 3px;
@@ -2348,14 +2320,8 @@ body.zip-ai-popover-mode .zipwp-popover-resize--se { bottom: -4px; right: -4px; 
 :is(#chat-assistant-root, #zip-ai-snippets-root) .rounded-\[4px\]{
     border-radius: 4px;
 }
-:is(#chat-assistant-root, #zip-ai-snippets-root) .rounded-\[50\%\]{
-    border-radius: 50%;
-}
 :is(#chat-assistant-root, #zip-ai-snippets-root) .rounded-\[5px\]{
     border-radius: 5px;
-}
-:is(#chat-assistant-root, #zip-ai-snippets-root) .rounded-\[60\%_40\%_50\%_50\%\]{
-    border-radius: 60% 40% 50% 50%;
 }
 :is(#chat-assistant-root, #zip-ai-snippets-root) .rounded-\[7px\]{
     border-radius: 7px;
@@ -2401,21 +2367,9 @@ body.zip-ai-popover-mode .zipwp-popover-resize--se { bottom: -4px; right: -4px; 
     border-top-left-radius: calc(var(--radius) - 2px);
     border-bottom-left-radius: calc(var(--radius) - 2px);
 }
-:is(#chat-assistant-root, #zip-ai-snippets-root) .rounded-r-\[60\%\]{
-    border-top-right-radius: 60%;
-    border-bottom-right-radius: 60%;
-}
-:is(#chat-assistant-root, #zip-ai-snippets-root) .rounded-r-full{
-    border-top-right-radius: 9999px;
-    border-bottom-right-radius: 9999px;
-}
 :is(#chat-assistant-root, #zip-ai-snippets-root) .rounded-r-md{
     border-top-right-radius: calc(var(--radius) - 2px);
     border-bottom-right-radius: calc(var(--radius) - 2px);
-}
-:is(#chat-assistant-root, #zip-ai-snippets-root) .rounded-t-full{
-    border-top-left-radius: 9999px;
-    border-top-right-radius: 9999px;
 }
 :is(#chat-assistant-root, #zip-ai-snippets-root) .rounded-t-xl{
     border-top-left-radius: calc(var(--radius) + 2px);
@@ -2435,6 +2389,9 @@ body.zip-ai-popover-mode .zipwp-popover-resize--se { bottom: -4px; right: -4px; 
 }
 :is(#chat-assistant-root, #zip-ai-snippets-root) .border-\[1\.6px\]{
     border-width: 1.6px;
+}
+:is(#chat-assistant-root, #zip-ai-snippets-root) .border-\[3px\]{
+    border-width: 3px;
 }
 :is(#chat-assistant-root, #zip-ai-snippets-root) .border-b{
     border-bottom-width: 1px;
@@ -2487,10 +2444,6 @@ body.zip-ai-popover-mode .zipwp-popover-resize--se { bottom: -4px; right: -4px; 
 :is(#chat-assistant-root, #zip-ai-snippets-root) .border-\[\#3A3741\]{
     --tw-border-opacity: 1;
     border-color: rgb(58 55 65 / var(--tw-border-opacity, 1));
-}
-:is(#chat-assistant-root, #zip-ai-snippets-root) .border-\[\#3d4592\]{
-    --tw-border-opacity: 1;
-    border-color: rgb(61 69 146 / var(--tw-border-opacity, 1));
 }
 :is(#chat-assistant-root, #zip-ai-snippets-root) .border-\[hsl\(var\(--destructive\)\/0\.3\)\]{
     border-color: hsl(var(--destructive)/0.3);
@@ -2553,6 +2506,9 @@ body.zip-ai-popover-mode .zipwp-popover-resize--se { bottom: -4px; right: -4px; 
 :is(#chat-assistant-root, #zip-ai-snippets-root) .border-black\/10{
     border-color: rgb(0 0 0 / 0.1);
 }
+:is(#chat-assistant-root, #zip-ai-snippets-root) .border-black\/15{
+    border-color: rgb(0 0 0 / 0.15);
+}
 :is(#chat-assistant-root, #zip-ai-snippets-root) .border-black\/5{
     border-color: rgb(0 0 0 / 0.05);
 }
@@ -2613,9 +2569,6 @@ body.zip-ai-popover-mode .zipwp-popover-resize--se { bottom: -4px; right: -4px; 
 :is(#chat-assistant-root, #zip-ai-snippets-root) .border-foreground\/40{
     border-color: hsl(var(--foreground) / 0.4);
 }
-:is(#chat-assistant-root, #zip-ai-snippets-root) .border-foreground\/50{
-    border-color: hsl(var(--foreground) / 0.5);
-}
 :is(#chat-assistant-root, #zip-ai-snippets-root) .border-line{
     border-color: hsl(var(--border));
 }
@@ -2669,6 +2622,9 @@ body.zip-ai-popover-mode .zipwp-popover-resize--se { bottom: -4px; right: -4px; 
 }
 :is(#chat-assistant-root, #zip-ai-snippets-root) .border-primary\/60{
     border-color: hsl(var(--primary) / 0.6);
+}
+:is(#chat-assistant-root, #zip-ai-snippets-root) .border-primary\/70{
+    border-color: hsl(var(--primary) / 0.7);
 }
 :is(#chat-assistant-root, #zip-ai-snippets-root) .border-stop{
     border-color: hsl(var(--destructive));
@@ -2770,23 +2726,9 @@ body.zip-ai-popover-mode .zipwp-popover-resize--se { bottom: -4px; right: -4px; 
     --tw-bg-opacity: 1;
     background-color: rgb(245 196 117 / var(--tw-bg-opacity, 1));
 }
-:is(#chat-assistant-root, #zip-ai-snippets-root) .bg-\[\#c8743a22\]{
-    background-color: #c8743a22;
-}
-:is(#chat-assistant-root, #zip-ai-snippets-root) .bg-\[\#c8743a33\]{
-    background-color: #c8743a33;
-}
-:is(#chat-assistant-root, #zip-ai-snippets-root) .bg-\[\#c8743a\]{
-    --tw-bg-opacity: 1;
-    background-color: rgb(200 116 58 / var(--tw-bg-opacity, 1));
-}
 :is(#chat-assistant-root, #zip-ai-snippets-root) .bg-\[\#eef0f3\]{
     --tw-bg-opacity: 1;
     background-color: rgb(238 240 243 / var(--tw-bg-opacity, 1));
-}
-:is(#chat-assistant-root, #zip-ai-snippets-root) .bg-\[\#f6d36a\]{
-    --tw-bg-opacity: 1;
-    background-color: rgb(246 211 106 / var(--tw-bg-opacity, 1));
 }
 :is(#chat-assistant-root, #zip-ai-snippets-root) .bg-\[hsl\(152_60\%_94\%\)\]{
     --tw-bg-opacity: 1;
@@ -2915,9 +2857,6 @@ body.zip-ai-popover-mode .zipwp-popover-resize--se { bottom: -4px; right: -4px; 
 :is(#chat-assistant-root, #zip-ai-snippets-root) .bg-black\/20{
     background-color: rgb(0 0 0 / 0.2);
 }
-:is(#chat-assistant-root, #zip-ai-snippets-root) .bg-black\/45{
-    background-color: rgb(0 0 0 / 0.45);
-}
 :is(#chat-assistant-root, #zip-ai-snippets-root) .bg-black\/55{
     background-color: rgb(0 0 0 / 0.55);
 }
@@ -2954,9 +2893,6 @@ body.zip-ai-popover-mode .zipwp-popover-resize--se { bottom: -4px; right: -4px; 
 :is(#chat-assistant-root, #zip-ai-snippets-root) .bg-card\/60{
     background-color: hsl(var(--card) / 0.6);
 }
-:is(#chat-assistant-root, #zip-ai-snippets-root) .bg-current{
-    background-color: currentColor;
-}
 :is(#chat-assistant-root, #zip-ai-snippets-root) .bg-destructive{
     background-color: hsl(var(--destructive));
 }
@@ -2977,26 +2913,20 @@ body.zip-ai-popover-mode .zipwp-popover-resize--se { bottom: -4px; right: -4px; 
 :is(#chat-assistant-root, #zip-ai-snippets-root) .bg-foreground{
     background-color: hsl(var(--foreground));
 }
-:is(#chat-assistant-root, #zip-ai-snippets-root) .bg-foreground\/10{
-    background-color: hsl(var(--foreground) / 0.1);
-}
 :is(#chat-assistant-root, #zip-ai-snippets-root) .bg-foreground\/15{
     background-color: hsl(var(--foreground) / 0.15);
 }
 :is(#chat-assistant-root, #zip-ai-snippets-root) .bg-foreground\/25{
     background-color: hsl(var(--foreground) / 0.25);
 }
+:is(#chat-assistant-root, #zip-ai-snippets-root) .bg-foreground\/30{
+    background-color: hsl(var(--foreground) / 0.3);
+}
 :is(#chat-assistant-root, #zip-ai-snippets-root) .bg-foreground\/40{
     background-color: hsl(var(--foreground) / 0.4);
 }
-:is(#chat-assistant-root, #zip-ai-snippets-root) .bg-foreground\/50{
-    background-color: hsl(var(--foreground) / 0.5);
-}
 :is(#chat-assistant-root, #zip-ai-snippets-root) .bg-foreground\/70{
     background-color: hsl(var(--foreground) / 0.7);
-}
-:is(#chat-assistant-root, #zip-ai-snippets-root) .bg-foreground\/80{
-    background-color: hsl(var(--foreground) / 0.8);
 }
 :is(#chat-assistant-root, #zip-ai-snippets-root) .bg-foreground\/\[0\.035\]{
     background-color: hsl(var(--foreground) / 0.035);
@@ -3033,9 +2963,6 @@ body.zip-ai-popover-mode .zipwp-popover-resize--se { bottom: -4px; right: -4px; 
 }
 :is(#chat-assistant-root, #zip-ai-snippets-root) .bg-muted-foreground\/45{
     background-color: hsl(var(--muted-foreground) / 0.45);
-}
-:is(#chat-assistant-root, #zip-ai-snippets-root) .bg-muted-foreground\/50{
-    background-color: hsl(var(--muted-foreground) / 0.5);
 }
 :is(#chat-assistant-root, #zip-ai-snippets-root) .bg-muted-foreground\/60{
     background-color: hsl(var(--muted-foreground) / 0.6);
@@ -3076,8 +3003,17 @@ body.zip-ai-popover-mode .zipwp-popover-resize--se { bottom: -4px; right: -4px; 
 :is(#chat-assistant-root, #zip-ai-snippets-root) .bg-primary\/70{
     background-color: hsl(var(--primary) / 0.7);
 }
+:is(#chat-assistant-root, #zip-ai-snippets-root) .bg-primary\/\[\.04\]{
+    background-color: hsl(var(--primary) / .04);
+}
+:is(#chat-assistant-root, #zip-ai-snippets-root) .bg-primary\/\[\.05\]{
+    background-color: hsl(var(--primary) / .05);
+}
 :is(#chat-assistant-root, #zip-ai-snippets-root) .bg-primary\/\[\.06\]{
     background-color: hsl(var(--primary) / .06);
+}
+:is(#chat-assistant-root, #zip-ai-snippets-root) .bg-primary\/\[\.07\]{
+    background-color: hsl(var(--primary) / .07);
 }
 :is(#chat-assistant-root, #zip-ai-snippets-root) .bg-primary\/\[0\.05\]{
     background-color: hsl(var(--primary) / 0.05);
@@ -3105,8 +3041,8 @@ body.zip-ai-popover-mode .zipwp-popover-resize--se { bottom: -4px; right: -4px; 
 :is(#chat-assistant-root, #zip-ai-snippets-root) .bg-success{
     background-color: hsl(var(--ok));
 }
-:is(#chat-assistant-root, #zip-ai-snippets-root) .bg-success\/10{
-    background-color: hsl(var(--ok) / 0.1);
+:is(#chat-assistant-root, #zip-ai-snippets-root) .bg-success\/5{
+    background-color: hsl(var(--ok) / 0.05);
 }
 :is(#chat-assistant-root, #zip-ai-snippets-root) .bg-sunken{
     background-color: hsl(var(--bg-sunken));
@@ -3138,9 +3074,6 @@ body.zip-ai-popover-mode .zipwp-popover-resize--se { bottom: -4px; right: -4px; 
 :is(#chat-assistant-root, #zip-ai-snippets-root) .bg-warn-soft{
     background-color: hsl(var(--warn-soft));
 }
-:is(#chat-assistant-root, #zip-ai-snippets-root) .bg-warn\/10{
-    background-color: hsl(var(--warn) / 0.1);
-}
 :is(#chat-assistant-root, #zip-ai-snippets-root) .bg-warning-bg{
     background-color: hsl(var(--warn-soft));
 }
@@ -3166,43 +3099,17 @@ body.zip-ai-popover-mode .zipwp-popover-resize--se { bottom: -4px; right: -4px; 
 :is(#chat-assistant-root, #zip-ai-snippets-root) .bg-white\/35{
     background-color: rgb(255 255 255 / 0.35);
 }
-:is(#chat-assistant-root, #zip-ai-snippets-root) .bg-white\/50{
-    background-color: rgb(255 255 255 / 0.5);
-}
-:is(#chat-assistant-root, #zip-ai-snippets-root) .bg-white\/60{
-    background-color: rgb(255 255 255 / 0.6);
-}
-:is(#chat-assistant-root, #zip-ai-snippets-root) .bg-white\/70{
-    background-color: rgb(255 255 255 / 0.7);
-}
-:is(#chat-assistant-root, #zip-ai-snippets-root) .bg-white\/80{
-    background-color: rgb(255 255 255 / 0.8);
-}
-:is(#chat-assistant-root, #zip-ai-snippets-root) .bg-white\/85{
-    background-color: rgb(255 255 255 / 0.85);
-}
-:is(#chat-assistant-root, #zip-ai-snippets-root) .bg-white\/90{
-    background-color: rgb(255 255 255 / 0.9);
-}
 :is(#chat-assistant-root, #zip-ai-snippets-root) .bg-\[linear-gradient\(110deg\2c transparent_30\%\2c hsl\(0_0\%_100\%_\/_0\.55\)_50\%\2c transparent_70\%\)\]{
     background-image: linear-gradient(110deg,transparent 30%,hsl(0 0% 100% / 0.55) 50%,transparent 70%);
 }
 :is(#chat-assistant-root, #zip-ai-snippets-root) .bg-gradient-to-b{
     background-image: linear-gradient(to bottom, var(--tw-gradient-stops));
 }
-:is(#chat-assistant-root, #zip-ai-snippets-root) .bg-gradient-to-r{
-    background-image: linear-gradient(to right, var(--tw-gradient-stops));
-}
 :is(#chat-assistant-root, #zip-ai-snippets-root) .bg-gradient-to-t{
     background-image: linear-gradient(to top, var(--tw-gradient-stops));
 }
 :is(#chat-assistant-root, #zip-ai-snippets-root) .bg-none{
     background-image: none;
-}
-:is(#chat-assistant-root, #zip-ai-snippets-root) .from-\[\#3d4592\]{
-    --tw-gradient-from: #3d4592 var(--tw-gradient-from-position);
-    --tw-gradient-to: rgb(61 69 146 / 0) var(--tw-gradient-to-position);
-    --tw-gradient-stops: var(--tw-gradient-from), var(--tw-gradient-to);
 }
 :is(#chat-assistant-root, #zip-ai-snippets-root) .from-black\/25{
     --tw-gradient-from: rgb(0 0 0 / 0.25) var(--tw-gradient-from-position);
@@ -3223,8 +3130,9 @@ body.zip-ai-popover-mode .zipwp-popover-resize--se { bottom: -4px; right: -4px; 
     --tw-gradient-to: hsl(var(--border) / 0)  var(--tw-gradient-to-position);
     --tw-gradient-stops: var(--tw-gradient-from), hsl(var(--border)) var(--tw-gradient-via-position), var(--tw-gradient-to);
 }
-:is(#chat-assistant-root, #zip-ai-snippets-root) .to-\[\#c8743a\]{
-    --tw-gradient-to: #c8743a var(--tw-gradient-to-position);
+:is(#chat-assistant-root, #zip-ai-snippets-root) .via-card\/90{
+    --tw-gradient-to: hsl(var(--card) / 0)  var(--tw-gradient-to-position);
+    --tw-gradient-stops: var(--tw-gradient-from), hsl(var(--card) / 0.9) var(--tw-gradient-via-position), var(--tw-gradient-to);
 }
 :is(#chat-assistant-root, #zip-ai-snippets-root) .to-transparent{
     --tw-gradient-to: transparent var(--tw-gradient-to-position);
@@ -3363,6 +3271,10 @@ body.zip-ai-popover-mode .zipwp-popover-resize--se { bottom: -4px; right: -4px; 
 :is(#chat-assistant-root, #zip-ai-snippets-root) .px-\[2px\]{
     padding-left: 2px;
     padding-right: 2px;
+}
+:is(#chat-assistant-root, #zip-ai-snippets-root) .px-\[3px\]{
+    padding-left: 3px;
+    padding-right: 3px;
 }
 :is(#chat-assistant-root, #zip-ai-snippets-root) .px-\[5px\]{
     padding-left: 5px;
@@ -3628,9 +3540,6 @@ body.zip-ai-popover-mode .zipwp-popover-resize--se { bottom: -4px; right: -4px; 
 :is(#chat-assistant-root, #zip-ai-snippets-root) .font-sans{
     font-family: "Figtree", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
 }
-:is(#chat-assistant-root, #zip-ai-snippets-root) .font-serif{
-    font-family: ui-serif, Georgia, Cambria, "Times New Roman", Times, serif;
-}
 :is(#chat-assistant-root, #zip-ai-snippets-root) .text-2xs{
     font-size: 10px;
     line-height: 14px;
@@ -3701,6 +3610,9 @@ body.zip-ai-popover-mode .zipwp-popover-resize--se { bottom: -4px; right: -4px; 
 }
 :is(#chat-assistant-root, #zip-ai-snippets-root) .text-\[28px\]{
     font-size: 28px;
+}
+:is(#chat-assistant-root, #zip-ai-snippets-root) .text-\[6\.5px\]{
+    font-size: 6.5px;
 }
 :is(#chat-assistant-root, #zip-ai-snippets-root) .text-\[6px\]{
     font-size: 6px;
@@ -4034,9 +3946,6 @@ body.zip-ai-popover-mode .zipwp-popover-resize--se { bottom: -4px; right: -4px; 
 :is(#chat-assistant-root, #zip-ai-snippets-root) .text-foreground{
     color: hsl(var(--foreground));
 }
-:is(#chat-assistant-root, #zip-ai-snippets-root) .text-foreground\/40{
-    color: hsl(var(--foreground) / 0.4);
-}
 :is(#chat-assistant-root, #zip-ai-snippets-root) .text-foreground\/55{
     color: hsl(var(--foreground) / 0.55);
 }
@@ -4141,6 +4050,9 @@ body.zip-ai-popover-mode .zipwp-popover-resize--se { bottom: -4px; right: -4px; 
     --tw-text-opacity: 1;
     color: rgb(255 255 255 / var(--tw-text-opacity, 1));
 }
+:is(#chat-assistant-root, #zip-ai-snippets-root) .text-white\/65{
+    color: rgb(255 255 255 / 0.65);
+}
 :is(#chat-assistant-root, #zip-ai-snippets-root) .text-white\/70{
     color: rgb(255 255 255 / 0.7);
 }
@@ -4218,11 +4130,6 @@ body.zip-ai-popover-mode .zipwp-popover-resize--se { bottom: -4px; right: -4px; 
 :is(#chat-assistant-root, #zip-ai-snippets-root) .shadow-2xl{
     --tw-shadow: 0 25px 50px -12px rgb(0 0 0 / 0.25);
     --tw-shadow-colored: 0 25px 50px -12px var(--tw-shadow-color);
-    box-shadow: var(--tw-ring-offset-shadow, 0 0 #0000), var(--tw-ring-shadow, 0 0 #0000), var(--tw-shadow);
-}
-:is(#chat-assistant-root, #zip-ai-snippets-root) .shadow-\[0_0_0_2px_\#c8743a44\]{
-    --tw-shadow: 0 0 0 2px #c8743a44;
-    --tw-shadow-colored: 0 0 0 2px var(--tw-shadow-color);
     box-shadow: var(--tw-ring-offset-shadow, 0 0 #0000), var(--tw-ring-shadow, 0 0 #0000), var(--tw-shadow);
 }
 :is(#chat-assistant-root, #zip-ai-snippets-root) .shadow-\[0_0_0_3px_hsl\(var\(--warn\)\/0\.18\)\]{
@@ -4359,9 +4266,6 @@ body.zip-ai-popover-mode .zipwp-popover-resize--se { bottom: -4px; right: -4px; 
 :is(#chat-assistant-root, #zip-ai-snippets-root) .ring-\[\#3454d1\]\/20{
     --tw-ring-color: rgb(52 84 209 / 0.2);
 }
-:is(#chat-assistant-root, #zip-ai-snippets-root) .ring-\[\#c8743a44\]{
-    --tw-ring-color: #c8743a44;
-}
 :is(#chat-assistant-root, #zip-ai-snippets-root) .ring-amber-300\/40{
     --tw-ring-color: rgb(252 211 77 / 0.4);
 }
@@ -4416,14 +4320,14 @@ body.zip-ai-popover-mode .zipwp-popover-resize--se { bottom: -4px; right: -4px; 
 :is(#chat-assistant-root, #zip-ai-snippets-root) .ring-primary\/30{
     --tw-ring-color: hsl(var(--primary) / 0.3);
 }
+:is(#chat-assistant-root, #zip-ai-snippets-root) .ring-primary\/60{
+    --tw-ring-color: hsl(var(--primary) / 0.6);
+}
 :is(#chat-assistant-root, #zip-ai-snippets-root) .ring-white\/15{
     --tw-ring-color: rgb(255 255 255 / 0.15);
 }
 :is(#chat-assistant-root, #zip-ai-snippets-root) .ring-white\/25{
     --tw-ring-color: rgb(255 255 255 / 0.25);
-}
-:is(#chat-assistant-root, #zip-ai-snippets-root) .ring-white\/80{
-    --tw-ring-color: rgb(255 255 255 / 0.8);
 }
 :is(#chat-assistant-root, #zip-ai-snippets-root) .ring-offset-1{
     --tw-ring-offset-width: 1px;
@@ -4441,24 +4345,12 @@ body.zip-ai-popover-mode .zipwp-popover-resize--se { bottom: -4px; right: -4px; 
     --tw-blur: blur(8px);
     filter: var(--tw-blur) var(--tw-brightness) var(--tw-contrast) var(--tw-grayscale) var(--tw-hue-rotate) var(--tw-invert) var(--tw-saturate) var(--tw-sepia) var(--tw-drop-shadow);
 }
-:is(#chat-assistant-root, #zip-ai-snippets-root) .blur-\[1px\]{
-    --tw-blur: blur(1px);
-    filter: var(--tw-blur) var(--tw-brightness) var(--tw-contrast) var(--tw-grayscale) var(--tw-hue-rotate) var(--tw-invert) var(--tw-saturate) var(--tw-sepia) var(--tw-drop-shadow);
-}
-:is(#chat-assistant-root, #zip-ai-snippets-root) .grayscale{
-    --tw-grayscale: grayscale(100%);
-    filter: var(--tw-blur) var(--tw-brightness) var(--tw-contrast) var(--tw-grayscale) var(--tw-hue-rotate) var(--tw-invert) var(--tw-saturate) var(--tw-sepia) var(--tw-drop-shadow);
-}
 :is(#chat-assistant-root, #zip-ai-snippets-root) .invert{
     --tw-invert: invert(100%);
     filter: var(--tw-blur) var(--tw-brightness) var(--tw-contrast) var(--tw-grayscale) var(--tw-hue-rotate) var(--tw-invert) var(--tw-saturate) var(--tw-sepia) var(--tw-drop-shadow);
 }
 :is(#chat-assistant-root, #zip-ai-snippets-root) .saturate-50{
     --tw-saturate: saturate(.5);
-    filter: var(--tw-blur) var(--tw-brightness) var(--tw-contrast) var(--tw-grayscale) var(--tw-hue-rotate) var(--tw-invert) var(--tw-saturate) var(--tw-sepia) var(--tw-drop-shadow);
-}
-:is(#chat-assistant-root, #zip-ai-snippets-root) .sepia{
-    --tw-sepia: sepia(100%);
     filter: var(--tw-blur) var(--tw-brightness) var(--tw-contrast) var(--tw-grayscale) var(--tw-hue-rotate) var(--tw-invert) var(--tw-saturate) var(--tw-sepia) var(--tw-drop-shadow);
 }
 :is(#chat-assistant-root, #zip-ai-snippets-root) .filter{
@@ -4618,9 +4510,6 @@ body.zip-ai-popover-mode .zipwp-popover-resize--se { bottom: -4px; right: -4px; 
 :is(#chat-assistant-root, #zip-ai-snippets-root) .fade-in-0{
     --tw-enter-opacity: 0;
 }
-:is(#chat-assistant-root, #zip-ai-snippets-root) .zoom-in{
-    --tw-enter-scale: 0;
-}
 :is(#chat-assistant-root, #zip-ai-snippets-root) .zoom-in-95{
     --tw-enter-scale: .95;
 }
@@ -4671,6 +4560,9 @@ body.zip-ai-popover-mode .zipwp-popover-resize--se { bottom: -4px; right: -4px; 
 }
 :is(#chat-assistant-root, #zip-ai-snippets-root) .\[box-shadow\:none\]{
     box-shadow: none;
+}
+:is(#chat-assistant-root, #zip-ai-snippets-root) .\[hyphens\:auto\]{
+    hyphens: auto;
 }
 :is(#chat-assistant-root, #zip-ai-snippets-root) .\[outline\:none\]{
     outline: none;
@@ -5999,10 +5891,6 @@ body.zip-ai-stage-open {
 :is(#chat-assistant-root, #zip-ai-snippets-root) .placeholder\:text-muted-foreground\/70::placeholder{
     color: hsl(var(--muted-foreground) / 0.7);
 }
-:is(#chat-assistant-root, #zip-ai-snippets-root) .before\:content-\[\"\[\"\]::before{
-    --tw-content: "[";
-    content: var(--tw-content);
-}
 :is(#chat-assistant-root, #zip-ai-snippets-root) .after\:h-px::after{
     content: var(--tw-content);
     height: 1px;
@@ -6015,26 +5903,14 @@ body.zip-ai-stage-open {
     content: var(--tw-content);
     background-color: hsl(var(--border));
 }
-:is(#chat-assistant-root, #zip-ai-snippets-root) .after\:content-\[\"\]\"\]::after{
-    --tw-content: "]";
-    content: var(--tw-content);
-}
 :is(#chat-assistant-root, #zip-ai-snippets-root) .first\:mt-0:first-child{
     margin-top: 0px;
-}
-:is(#chat-assistant-root, #zip-ai-snippets-root) .first\:rounded-l-sm:first-child{
-    border-top-left-radius: calc(var(--radius) - 4px);
-    border-bottom-left-radius: calc(var(--radius) - 4px);
 }
 :is(#chat-assistant-root, #zip-ai-snippets-root) .first\:border-l-0:first-child{
     border-left-width: 0px;
 }
 :is(#chat-assistant-root, #zip-ai-snippets-root) .last\:mb-0:last-child{
     margin-bottom: 0px;
-}
-:is(#chat-assistant-root, #zip-ai-snippets-root) .last\:rounded-r-sm:last-child{
-    border-top-right-radius: calc(var(--radius) - 4px);
-    border-bottom-right-radius: calc(var(--radius) - 4px);
 }
 :is(#chat-assistant-root, #zip-ai-snippets-root) .last\:border-b-0:last-child{
     border-bottom-width: 0px;
@@ -6155,6 +6031,9 @@ body.zip-ai-stage-open {
 :is(#chat-assistant-root, #zip-ai-snippets-root) .hover\:border-primary\/40:hover{
     border-color: hsl(var(--primary) / 0.4);
 }
+:is(#chat-assistant-root, #zip-ai-snippets-root) .hover\:border-primary\/50:hover{
+    border-color: hsl(var(--primary) / 0.5);
+}
 :is(#chat-assistant-root, #zip-ai-snippets-root) .hover\:border-stop:hover{
     border-color: hsl(var(--destructive));
 }
@@ -6263,6 +6142,9 @@ body.zip-ai-stage-open {
 }
 :is(#chat-assistant-root, #zip-ai-snippets-root) .hover\:bg-primary\/5:hover{
     background-color: hsl(var(--primary) / 0.05);
+}
+:is(#chat-assistant-root, #zip-ai-snippets-root) .hover\:bg-primary\/90:hover{
+    background-color: hsl(var(--primary) / 0.9);
 }
 :is(#chat-assistant-root, #zip-ai-snippets-root) .hover\:bg-stop\/10:hover{
     background-color: hsl(var(--destructive) / 0.1);
@@ -6904,6 +6786,10 @@ body.zip-ai-stage-open {
 
     :is(#chat-assistant-root, #zip-ai-snippets-root) .sm\:gap-2{
         gap: 0.5rem;
+    }
+
+    :is(#chat-assistant-root, #zip-ai-snippets-root) .sm\:p-5{
+        padding: 1.25rem;
     }
 
     :is(#chat-assistant-root, #zip-ai-snippets-root) .sm\:text-left{

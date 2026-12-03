@@ -17,7 +17,6 @@ use ZipAI\MCP\Classes\Core\Tool_Registry;
 use ZipAI\MCP\Classes\Api\Connection_REST_API;
 use ZipAI\MCP\Classes\Api\Browser_Token_REST_API;
 use ZipAI\MCP\Classes\Api\Plugin_Update_REST_API;
-use ZipAI\MCP\Classes\Api\External_Mcp;
 use ZipAI\MCP\Classes\Api\REST_API;
 use ZipAI\MCP\Classes\Api\AJAX_Handlers;
 use ZipAI\MCP\Classes\Api\Snippet_REST_API;
@@ -115,15 +114,6 @@ class Core_Service_Provider extends Service_Provider {
 			}
 		);
 
-		// External MCP endpoint for third-party AI clients (opt-in, curated
-		// tool list). Registers nothing unless the site switched it on.
-		$this->container->singleton(
-			External_Mcp::class,
-			function () {
-				return new External_Mcp();
-			}
-		);
-
 		// Register Import Texture Gate — disables WordPress wptexturize
 		// on imported pages so authored characters render verbatim
 		// (no `'`→`’`, `--`→`—`, etc. rewrites that shift text wrap
@@ -194,7 +184,6 @@ class Core_Service_Provider extends Service_Provider {
 		$this->container->make( WoocommerceProductBridge::class );
 		$this->container->make( SiteIdentityBridge::class );
 		$this->container->make( Live_Edit_Button::class );
-		$this->container->make( External_Mcp::class );
 		$this->container->make( Connection_REST_API::class );
 		$this->container->make( Browser_Token_REST_API::class );
 		$this->container->make( Plugin_Update_REST_API::class );

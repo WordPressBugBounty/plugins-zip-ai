@@ -125,6 +125,29 @@ if ( ! class_exists( '\ZipAI\MCP\Plugin' ) ) {
 
 			// Privacy policy disclosure (WordPress Guideline 7).
 			add_action( 'admin_init', array( $this, 'add_privacy_policy_content' ) );
+
+			// On init, not admin_init: an auto-updated site no one opens wp-admin on is revoked too.
+			add_action( 'init', array( $this, 'revoke_connection_app_passwords_once' ) );
+		}
+
+		/**
+		 * Once per network: revoke the Application Passwords the retired Connection
+		 * screen made, which nothing in the plugin can revoke any more. They are user
+		 * meta, shared by every site of a network, so the flag is the network's.
+		 *
+		 * @return void
+		 */
+		public function revoke_connection_app_passwords_once() {
+			if ( get_site_option( 'zip_ai_connection_passwords_revoked' ) ) {
+				return;
+			}
+			\ZipAI\MCP\Classes\Core\Helper::revoke_connection_app_passwords();
+			if ( is_multisite() ) {
+				update_site_option( 'zip_ai_connection_passwords_revoked', 1 );
+			} else {
+				// Autoloaded: every request reads it, from the options already loaded.
+				update_option( 'zip_ai_connection_passwords_revoked', 1, true );
+			}
 		}
 
 		/**
@@ -214,7 +237,7 @@ if ( ! class_exists( '\ZipAI\MCP\Plugin' ) ) {
 			define( 'ZIPAI_MCP_FILE', __DIR__ . '/zip-ai.php' );
 			define( 'ZIPAI_MCP_DIR', plugin_dir_path( ZIPAI_MCP_FILE ) );
 			define( 'ZIPAI_MCP_URL', plugins_url( '/', ZIPAI_MCP_FILE ) );
-			define( 'ZIPAI_MCP_VERSION', '0.0.24' );
+			define( 'ZIPAI_MCP_VERSION', '0.0.25' );
 			define( 'ZIPAI_MCP_MENU_SLUG', 'zip-ai' );
 
 			// Base URL for ZIP AI credit server.
@@ -234,6 +257,11 @@ if ( ! class_exists( '\ZipAI\MCP\Plugin' ) ) {
 			// wp-config.php or the `zipai_brain_url` filter.
 			if ( ! defined( 'ZIPAI_BRAIN_URL' ) ) {
 				define( 'ZIPAI_BRAIN_URL', 'https://brain.zipwp.com' );
+			}
+
+			// The hosted MCP server: one URL for every site of the user's ZipWP account.
+			if ( ! defined( 'ZIPAI_MCP_HOSTED_URL' ) ) {
+				define( 'ZIPAI_MCP_HOSTED_URL', 'https://mcp.zipwp.com/mcp' );
 			}
 
 			if ( ! defined( 'ZIPAI_ZIPWP_APP_URL' ) ) {

@@ -113,7 +113,15 @@ return 1;
     // only owner ever needs to be surfaced.
     const STYLE_PROPS = [
         { prop: 'color', attrs: [ 'style.color.text' ] },
-        { prop: 'background-color', attrs: [ 'style.color.background', 'background.color' ] },
+        // `shorthand`: a rule that sets the `background` shorthand with a var() in it
+        // reports its longhands as '' in the CSSOM (pending substitution), so the
+        // shorthand is read instead. The library's buttons draw their fill that way
+        // — `background: linear-gradient(var(--fill), var(--fill)), …` on the gs-
+        // class — and a background-color under that image never shows.
+        { prop: 'background-color', attrs: [ 'style.color.background', 'background.color' ], shorthand: 'background' },
+        // Only a shorthand that holds an image: `background: var(--base)` is a colour; a bare
+        // var() counts where the element paints an image.
+        { prop: 'background-image', attrs: [], shorthand: 'background', shorthandIf: /url\(|gradient\(|image-set\(/i },
         { prop: 'padding', attrs: [ 'style.spacing.padding' ] },
         { prop: 'margin', attrs: [ 'style.spacing.margin' ] },
         { prop: 'font-size', attrs: [ 'style.typography.fontSize' ] },
@@ -243,7 +251,7 @@ return null;
     // ascending cascade priority (winner LAST): !important tier, then specificity,
     // then source order. Reads real CSSOM rules from the canvas — the true source
     // of the painted value.
-    function matchedDeclarations( el, doc, prop ) {
+    function matchedDeclarations( el, doc, prop, shorthand, shorthandIf ) {
         const out = [];
         let order = 0;
         function walk( rules ) {
@@ -251,11 +259,19 @@ return null;
                 const r = rules[ i ];
                 if ( r.type === 1 /* STYLE_RULE */ && r.selectorText && r.style ) {
                     order++;
-                    const value = r.style.getPropertyValue( prop );
+                    let key = prop;
+                    let value = r.style.getPropertyValue( prop );
+                    if ( ( value === '' || value === null || value === undefined ) && shorthand ) {
+                        key = shorthand;
+                        value = r.style.getPropertyValue( shorthand );
+                        if ( shorthandIf && ! shorthandIf.test( value ) && ! ( /^\s*var\(/i.test( value ) && ( doc.defaultView || window ).getComputedStyle( el ).getPropertyValue( prop ) !== 'none' ) ) {
+                            value = '';
+                        }
+                    }
                     if ( value === '' || value === null || value === undefined ) {
  continue;
 }
-                    const important = r.style.getPropertyPriority( prop ) === 'important';
+                    const important = r.style.getPropertyPriority( key ) === 'important';
                     let best = null;
                     String( r.selectorText ).split( ',' ).forEach( function ( part ) {
                         const p = part.trim();
@@ -381,7 +397,7 @@ return null;
                 candidates.push( { src: { type: 'block_attribute', path, value: v }, level: 2, specificity: [ 1, 0, 0 ], order: Number.MAX_SAFE_INTEGER } );
             }
         } );
-        matchedDeclarations( el, doc, def.prop ).forEach( function ( d ) {
+        matchedDeclarations( el, doc, def.prop, def.shorthand, def.shorthandIf ).forEach( function ( d ) {
             const cls = classifySelectorPart( d.selectorPart, el );
             let src;
             if ( cls.type === 'gbs' ) {
@@ -455,7 +471,14 @@ return null;
                     if ( ! body || typeof body !== 'object' ) {
 return;
 }
-                    const v = body[ def.prop ];
+                    let v = body[ def.prop ];
+                    if ( ( v === undefined || v === null || v === '' ) && def.shorthand ) {
+                        v = body[ def.shorthand ];
+                        // unmounted, a bare var() cannot be resolved: kept
+                        if ( def.shorthandIf && ! def.shorthandIf.test( String( v ) ) && ! /^\s*var\(/i.test( String( v ) ) ) {
+                            v = undefined;
+                        }
+                    }
                     if ( v !== undefined && v !== null && v !== '' ) {
                         sources.push( { type: 'gbs', class: token, value: v, usage: usageByToken ? usageByToken[ token ] : undefined } );
                     }

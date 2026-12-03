@@ -274,35 +274,6 @@ trait Ability_Loader {
 			// type + destructive flag, overridden where those miss the point).
 			$meta['annotations'] = $ability->get_annotations();
 
-			// The MCP Adapter's `execute-ability` dispatcher gates on
-			// `meta.mcp.public`. This class classifies the external surface. So it
-			// sets the flag here. This lets an external agent reach Era's abilities
-			// by name. We do not need to advertise every schema.
-			//
-			// This is the ONE sanctioned writer of the flag. It must stay AFTER
-			// build_meta(). build_meta strips `show_in_rest` and `mcp` that an
-			// ability declares on ITSELF (DSA-19/20). Self-exposure is not a
-			// reviewed decision. This block IS the reviewed decision. Two gates
-			// guard it: the Connection toggle and the exposure policy.
-			//
-			// There is NO denylist. Every `zipai/*` ability gets the flag. The
-			// site's `zip_ai_external_allowed_abilities` filter can withhold it.
-			// `is_exposed()` enforces that filter. So narrowing the filter governs
-			// execution, not just the displayed list. Each ability's own capability
-			// is the floor. So an ADMIN application password pasted into an AI
-			// client can reach `run-wp-cli` and `run-snippet`. This runs arbitrary
-			// code. This is by design. The admin already has this reach in wp-admin.
-			//
-			// This is gated on the endpoint being switched on. The adapter's
-			// dispatcher reads the flag. It reads it on EVERY server, including the
-			// adapter's own. Without this gate, turning the Connection toggle off
-			// would stop advertising our tools. But the abilities would still run
-			// elsewhere.
-			if ( \ZipAI\MCP\Classes\Api\External_Mcp::is_enabled()
-				&& \ZipAI\MCP\Classes\Core\External_Tool_Policy::is_exposed( $ability->get_id() ) ) {
-				$meta['mcp'] = array( 'public' => true );
-			}
-
 			// Validate ID format.
 			$this->check_ability_format( $ability );
 

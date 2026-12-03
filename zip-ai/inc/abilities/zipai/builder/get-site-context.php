@@ -2,11 +2,8 @@
 /**
  * Get Site Context — a read-only site snapshot for external AI clients.
  *
- * This is the counterpart to `zipai/import-html`. The client's own model
- * writes the HTML. Without this snapshot the model writes blind. It knows
- * nothing about the palette, the fonts or the existing pages of the site. So
- * imported pages clash with the design. They also collide with existing
- * slugs. One call returns the facts to author HTML that fits THIS site.
+ * One call returns the site's title, theme, palette, fonts and existing pages.
+ * The brain reads it too (the build's theme fonts, the gateway's site_info).
  *
  * The snapshot holds facts only. It gives no instructions. The palette is the
  * LIVE WordPress global palette. It is origin-aware. The user palette from the
@@ -63,14 +60,13 @@ class GetSiteContext extends Abstract_Ability {
 	public function configure() {
 		$this->id          = 'zipai/get-site-context';
 		$this->label       = 'Get Site Context';
-		$this->description = 'Read-only snapshot of this site for authoring HTML that matches it: title/tagline/language/URL, active theme, the live colour palette (palette: slug/name/hex, user customisations included), the resolved heading/body font pairing, existing pages (slug, title, front page). Call this BEFORE writing HTML for zipai/import-html: match the returned palette and fonts, and pick a slug that does not collide with an existing page.';
+		$this->description = 'Read-only snapshot of this site: title/tagline/language/URL, active theme, the live colour palette (palette: slug/name/hex, user customisations included), the resolved heading/body font pairing, existing pages (slug, title, front page).';
 		// Read surface. Deliberately looser than the ingress floor (like
 		// run-rest-request): everything returned is design tokens and published
 		// page titles, and the `manage_options` MCP ingress dominates anyway.
 		$this->capability = 'edit_posts';
-		// Hidden from the AI chat catalog — the server reads site state itself
-		// over MCP (site-state fetcher); only external clients need this door,
-		// and the external MCP server advertises it explicitly.
+		// Hidden from the AI chat catalog: the server reads it itself over MCP
+		// (the build's theme fonts, the hosted gateway's site_info).
 		$this->meta['visibility'] = 'internal';
 	}
 

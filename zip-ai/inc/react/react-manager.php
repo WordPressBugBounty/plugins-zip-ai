@@ -387,10 +387,8 @@ class React_Manager {
 				'tokenExpiresAt'      => $browser_token['expires_at'],
 				'browserTokenUrl'     => esc_url_raw( rest_url( 'zip-ai/v1/browser-token' ) ),
 				'isAuthenticated'     => Helper::is_authorized(),
-				// Per-layout import impact, from the SAME source the MCP
-				// `zipai/import-html` ability discloses to AI clients — so the
-				// panel and an agent can never describe the same import
-				// differently. Sent at load: no per-selection request, one copy.
+				// Per-layout import impact (`Import_Impact`), the one copy of it.
+				// Sent at load: no per-selection request.
 				'importImpact'        => \ZipAI\MCP\Classes\Core\Import_Impact::all(),
 				// The Connection screen's REST routes are `manage_options`-only, so
 				// the menu entry is hidden for anyone who would only get a
