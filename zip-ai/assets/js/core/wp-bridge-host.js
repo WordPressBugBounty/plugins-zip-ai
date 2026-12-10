@@ -1266,6 +1266,10 @@ break;
                 if ( heading ) {
 row.heading_excerpt = heading;
 }
+                // The section's anchor names what it is (`faq`, `pricing`, `cta`).
+                if ( block.attributes && typeof block.attributes.anchor === 'string' && block.attributes.anchor ) {
+                    row.anchor = block.attributes.anchor;
+                }
 
                 return row;
             } );

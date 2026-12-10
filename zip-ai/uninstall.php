@@ -30,6 +30,7 @@ function zip_ai_delete_option( $option ) {
 // Options.
 zip_ai_delete_option( 'zip_ai_settings' );
 zip_ai_delete_option( 'zip_ai_audit_log' );
+zip_ai_delete_option( 'zip_ai_audit_log_sized' );
 zip_ai_delete_option( 'zip_ai_encryption_key' );
 zip_ai_delete_option( 'zip_ai_brand_context' );
 // The direct MCP connection's switch, from before the hosted MCP replaced it.

@@ -1,7 +1,7 @@
 /*!
  * ZipWP MCP - Combined JavaScript
- * Version: 0.0.25
- * Build: 2026-12-02 13:38:55
+ * Version: 0.0.26
+ * Build: 2026-12-10 11:13:23
  */
 
 /**
@@ -459,15 +459,21 @@ return;
 }
         const style = target.createElement( 'style' );
         style.id = 'zip-ai-block-pulse-styles';
+        // An INSET outline: an outer shadow on a full-width section falls off
+        // the screen and under its neighbours, so the user saw nothing. An
+        // outline paints above the block's own content, so it always shows.
         style.textContent =
             '@keyframes zip-ai-block-pulse {' +
-                '0%, 100% { box-shadow: 0 0 0 2px rgba(124, 58, 237, 0.9), 0 0 0 10px rgba(124, 58, 237, 0); }' +
-                '50% { box-shadow: 0 0 0 3px rgba(124, 58, 237, 1), 0 0 0 14px rgba(124, 58, 237, 0.18); }' +
+                '0%, 100% { outline-color: rgba(124, 58, 237, 1); }' +
+                '50% { outline-color: rgba(124, 58, 237, 0.35); }' +
             '}' +
             '.zip-ai-block-pulse {' +
+                // Colour left un-important: the pulse animates it.
+                'outline-style: solid !important;' +
+                'outline-width: 3px !important;' +
+                'outline-color: rgba(124, 58, 237, 1);' +
+                'outline-offset: -3px !important;' +
                 'animation: zip-ai-block-pulse 0.9s ease-in-out 2;' +
-                'border-radius: 4px;' +
-                'outline: none !important;' +
             '}';
         target.head.appendChild( style );
     }
@@ -739,13 +745,11 @@ return false;
     // brain-stamped post id the live editor cannot confirm is a refusal (fail
     // closed). Returns null when the write may proceed.
     function postIdRefusal( expectedPostId ) {
-        // eslint-disable-next-line eqeqeq
-        if ( expectedPostId == null ) {
+        if ( expectedPostId === null || expectedPostId === undefined ) {
             return null;
         }
         const live = currentPostId();
-        // eslint-disable-next-line eqeqeq
-        if ( live == null ) {
+        if ( live === null || live === undefined ) {
             return { reason: 'post_id_unresolvable', detail: 'expected=' + expectedPostId + ',live=null', live: null };
         }
         if ( Number( live ) !== Number( expectedPostId ) ) {
@@ -802,31 +806,39 @@ return false;
             return !! ( b && SHARED_CONTENT_HOSTS[ b.name ] );
         } );
     }
-    // `structural` = insert / remove / move / replace (anything but an edit of
-    // the block's own attributes).
-    function isAiEditable( sel, id, structural ) {
+    // Why an AI op may not touch a block: '' (it may), 'shared' (content other
+    // pages share), 'editing_mode' (the editor's current view allows no such
+    // change). `structural` = insert / remove / move / replace (anything but an
+    // edit of the block's own attributes).
+    function aiLockCause( sel, id, structural ) {
         if ( insideSharedContent( sel, id ) ) {
-            return false;
+            return 'shared';
         }
         const mode = typeof sel.getBlockEditingMode === 'function' ? sel.getBlockEditingMode( id ) : 'default';
-        if ( mode === 'disabled' ) {
-            return false;
+        if ( mode === 'disabled' || ( structural && mode === 'contentOnly' ) ) {
+            return 'editing_mode';
         }
-        return ! ( structural && mode === 'contentOnly' );
+        return '';
+    }
+    function isAiEditable( sel, id, structural ) {
+        return aiLockCause( sel, id, structural ) === '';
     }
     // A container accepts AI-added (or moved-in) children unless it is shared
     // content, sits inside it, or is disabled. A contentOnly root still takes
     // them, as in core: with "Show template" on, core/post-content itself is
     // contentOnly and every page section lives under it.
-    function isAiInsertableRoot( sel, root ) {
+    function insertLockCause( sel, root ) {
         if ( ! root ) {
-            return true;
+            return '';
         }
         const b = sel.getBlock( root );
         if ( b && SHARED_CONTENT_HOSTS[ b.name ] ) {
-            return false;
+            return 'shared';
         }
-        return isAiEditable( sel, root, false );
+        return aiLockCause( sel, root, false );
+    }
+    function isAiInsertableRoot( sel, root ) {
+        return insertLockCause( sel, root ) === '';
     }
 
     // The 13 GBS-banned per-block visual styling props. Per-block styling lives in
@@ -945,6 +957,46 @@ ids.push( idm[ 1 ] );
         return ( sel && sel.getClientIdsWithDescendants ) ? sel.getClientIdsWithDescendants() : [];
     }
 
+    // `longer` is `shorter` with one character added.
+    function oneCharMore( shorter, longer ) {
+        let i = 0;
+        while ( i < shorter.length && shorter[ i ] === longer[ i ] ) {
+            i++;
+        }
+        return shorter.slice( i ) === longer.slice( i + 1 );
+    }
+    // The one live clientId a missed id was meant to be: same length and at most
+    // two characters apart, or one character dropped or added (a model copying a
+    // uuid swaps or drops a character). Two such ids: no guess.
+    function nearClientId( sel, id ) {
+        const want = String( id || '' );
+        let found = '';
+        const ids = allClientIds( sel );
+        for ( let n = 0; n < ids.length; n++ ) {
+            const c = ids[ n ];
+            if ( c === want || Math.abs( c.length - want.length ) > 1 ) {
+                continue;
+            }
+            let diff = 0;
+            if ( c.length !== want.length ) {
+                diff = oneCharMore( c.length < want.length ? c : want, c.length < want.length ? want : c ) ? 1 : 3;
+            } else {
+                for ( let i = 0; i < c.length && diff <= 2; i++ ) {
+                    if ( c[ i ] !== want[ i ] ) {
+                        diff++;
+                    }
+                }
+            }
+            if ( diff <= 2 ) {
+                if ( found ) {
+                    return '';
+                }
+                found = c;
+            }
+        }
+        return found;
+    }
+
     // Blocks (excluding `excludeIds`) whose `className` carries `gsToken` — the
     // reverse `class -> blocks` edge. Answers "editing this gs- class body also
     // restyles N other sections" BEFORE the write.
@@ -1018,12 +1070,21 @@ return;
     // wrapper); NS is the GBS route root.
     const GBS_NS = '/spectra-blocks/v1/global-styles';
 
+    // `mediaQuery` / `containerQuery` hold a whole bucket map per query, merged
+    // the same way, so one section's rules under a query keep every other's.
+    const NESTED_BUCKETS = [ 'mediaQuery', 'containerQuery' ];
+
     // Deep-merge one incoming schema-v1 payload onto an existing one, bucket by
-    // bucket (null value = delete). Never full-replaces — importer chrome / other
-    // sections' classes in untouched buckets survive.
+    // bucket, then key by key (null value = delete). Never full-replaces —
+    // importer chrome / other sections' classes in untouched buckets survive.
     function mergePayload( existing, incoming ) {
-        const out = Object.assign( {}, existing || {} );
+        const out = mergeBuckets( existing, incoming );
         out.v = '1';
+        return out;
+    }
+
+    function mergeBuckets( existing, incoming ) {
+        const out = Object.assign( {}, existing || {} );
         Object.keys( incoming || {} ).forEach( function ( bucket ) {
             if ( bucket === 'v' ) {
                 return;
@@ -1043,9 +1104,12 @@ return;
             const base = ( out[ bucket ] && typeof out[ bucket ] === 'object' && ! Array.isArray( out[ bucket ] ) )
                 ? Object.assign( {}, out[ bucket ] )
                 : {};
+            const nested = NESTED_BUCKETS.indexOf( bucket ) !== -1;
             Object.keys( inc ).forEach( function ( key ) {
                 if ( inc[ key ] === null ) {
                     delete base[ key ];
+                } else if ( nested && inc[ key ] && typeof inc[ key ] === 'object' && ! Array.isArray( inc[ key ] ) ) {
+                    base[ key ] = mergeBuckets( base[ key ], inc[ key ] );
                 } else {
                     base[ key ] = inc[ key ];
                 }
@@ -1053,6 +1117,414 @@ return;
             out[ bucket ] = base;
         } );
         return out;
+    }
+
+    // ── A className write keeps the block's design ───────────────────────────
+    // A block's className holds its design (`gs-*` identity, the design library's
+    // classes such as `card` / `card--dark` / `card__title`, the converter's
+    // `spectra-no-*` markers) beside the utilities the model writes. A write
+    // replaces only the utilities. Spectra's JIT is the one judge of a utility:
+    // a token it compiles is one. A variant or bracket token is utility grammar,
+    // and WordPress's own `has-*` / `is-*` classes are the model's to set. A plain
+    // name is asked of the JIT once a page and remembered; while one of the
+    // block's classes is unanswered, a write keeps only its `gs-` identity.
+    const PLAIN_TOKEN = /^-?[A-Za-z_][\w-]*$/;
+    const tokenIsUtility = Object.create( null );
+    const tokenAsked = Object.create( null );
+    function classTokens( s ) {
+        return String( ( s === null || s === undefined ) ? '' : s ).trim().split( /\s+/ ).filter( Boolean );
+    }
+    // `group` / `peer` compile to nothing of their own, yet are the markers
+    // `group-hover:` / `peer-*` utilities need: utilities, never asked.
+    function askable( tok ) {
+        return tok.indexOf( 'gs-' ) !== 0 && PLAIN_TOKEN.test( tok ) && ! /^(has|is)-/.test( tok ) && ! /^(group|peer)$/.test( tok );
+    }
+    function isUtilityToken( tok ) {
+        if ( tok.indexOf( 'gs-' ) === 0 ) {
+            return false;
+        }
+        return askable( tok ) ? tokenIsUtility[ tok ] === true : true;
+    }
+    // A JIT answer for these tokens: each plain one with a rule is a utility.
+    // An answer that compiled none of them (a failed or empty JIT) teaches nothing.
+    function learnFromCss( tokens, css ) {
+        const asked = tokens.filter( askable );
+        const compiled = asked.map( function ( tok ) {
+            return new RegExp( '\\.' + tok.replace( /-/g, '\\-' ) + '(?![\\w-])' ).test( String( css || '' ) );
+        } );
+        if ( compiled.indexOf( true ) === -1 ) {
+            return;
+        }
+        asked.forEach( function ( tok, i ) {
+            tokenIsUtility[ tok ] = compiled[ i ];
+        } );
+    }
+    // Learn which plain tokens of these classNames are utilities. Returns a
+    // promise while an answer is outstanding, else null (nothing to wait for).
+    function learnClassTokens( classNames ) {
+        const ask = [];
+        const waits = [];
+        classNames.forEach( function ( cn ) {
+            classTokens( cn ).forEach( function ( tok ) {
+                if ( ! askable( tok ) || tok in tokenIsUtility ) {
+                    return;
+                }
+                if ( tokenAsked[ tok ] ) {
+                    waits.push( tokenAsked[ tok ] );
+                } else if ( ask.indexOf( tok ) === -1 ) {
+                    ask.push( tok );
+                }
+            } );
+        } );
+        const apiFetch = typeof window !== 'undefined' && window.wp && window.wp.apiFetch;
+        if ( ask.length && typeof apiFetch === 'function' ) {
+            // `flex` always compiles: its rule proves an answer that compiled
+            // none of the block's classes is a real one. One token an entry: the
+            // route cuts an entry at 500 characters and reads at most 500 entries.
+            for ( let i = 0; i < ask.length; i += 499 ) {
+                waits.push( askJit( apiFetch, [ 'flex' ].concat( ask.slice( i, i + 499 ) ) ) );
+            }
+        }
+        return waits.length ? Promise.all( waits ) : null;
+    }
+    // How long a write waits for the JIT to answer for its block's classes.
+    const LEARN_WAIT_MS = 1500;
+    // One JIT request. An answer that has not come by LEARN_WAIT_MS stops holding
+    // its tokens, so a later write asks again instead of waiting on it.
+    function askJit( apiFetch, sent ) {
+        let cap = null;
+        function release() {
+            clearTimeout( cap );
+            sent.forEach( function ( tok ) {
+                if ( tokenAsked[ tok ] === p ) {
+                    delete tokenAsked[ tok ];
+                }
+            } );
+        }
+        const p = Promise.resolve( apiFetch( {
+            path: '/spectra-blocks/v1/global-styles/jit-compile',
+            method: 'POST',
+            data: { class_strings: sent },
+        } ) ).then( function ( res ) {
+            if ( res && typeof res.css === 'string' ) {
+                learnFromCss( sent, res.css );
+            }
+        }, function () {} ).then( release );
+        cap = setTimeout( release, LEARN_WAIT_MS );
+        sent.slice( 1 ).forEach( function ( tok ) {
+            tokenAsked[ tok ] = p;
+        } );
+        return p;
+    }
+    // The className a write lands: the block's design tokens, then the write's
+    // utilities. A design class the block lacks is not the write's to add (a
+    // `card--tint` beside the block's `card--dark` would fight it): it goes to
+    // `ignored`. A `gs-` is never the model's to stamp.
+    function keepDesignClasses( current, incoming, ignored ) {
+        const seen = Object.create( null );
+        const own = classTokens( current );
+        // A block class the JIT has not answered for may be a utility the write
+        // replaces: keep only its `gs-` identity, as before the JIT was asked.
+        const unanswered = own.some( function ( t ) {
+            return askable( t ) && ! ( t in tokenIsUtility );
+        } );
+        return own.filter( function ( t ) {
+            return unanswered ? t.indexOf( 'gs-' ) === 0 : ! isUtilityToken( t );
+        } ).concat( classTokens( incoming ).filter( function ( t ) {
+            if ( t.indexOf( 'gs-' ) === 0 ) {
+                return false;
+            }
+            if ( tokenIsUtility[ t ] === false && own.indexOf( t ) === -1 ) {
+                if ( ignored ) {
+                    ignored.push( t );
+                }
+                return false;
+            }
+            return true;
+        } ) ).filter( function ( t ) {
+            if ( seen[ t ] ) {
+                return false;
+            }
+            seen[ t ] = true;
+            return true;
+        } ).join( ' ' );
+    }
+
+    // A gradient layer that paints nothing (Spectra gives blocks these).
+    const TRANSPARENT_LAYER = /linear-gradient\(rgba\(0, 0, 0, 0\), rgba\(0, 0, 0, 0\)\)/g;
+
+    // A style read mid-transition is a colour between old and new (a button's
+    // `transition: color` read the old ink 120ms after a write): jump every
+    // running transition on the read element, inside it and on the ancestors its
+    // ground is read from to its end first, and no other: a read leaves the rest
+    // of the canvas animating. Keyframe animations are left alone.
+    function endTransitions( el ) {
+        if ( ! el || typeof el.getAnimations !== 'function' ) {
+            return;
+        }
+        let running = el.getAnimations( { subtree: true } );
+        for ( let p = el.parentElement; p; p = p.parentElement ) {
+            running = running.concat( p.getAnimations() );
+        }
+        running.forEach( function ( a ) {
+            if ( typeof a.transitionProperty === 'string' ) {
+                a.finish();
+            }
+        } );
+    }
+
+    // What a block renders: the few properties the model cannot see in its
+    // classes. A fill painted as an image (`bg-[linear-gradient(C,C)]`, the
+    // library's tints) covers the background colour, so it rides along.
+    function paintOf( el, win ) {
+        try {
+            if ( ! el ) {
+                return null;
+            }
+            endTransitions( el );
+            const cs = win.getComputedStyle( el );
+            const out = {
+                fontSize: cs.fontSize,
+                color: cs.color,
+                backgroundColor: cs.backgroundColor,
+                padding: cs.padding,
+                fontWeight: cs.fontWeight,
+                display: cs.display,
+            };
+            const img = ( cs.backgroundImage || 'none' ).replace( TRANSPARENT_LAYER, '' ).replace( /^[,\s]+|[,\s]+$/g, '' ).replace( /\)\s*,\s*,\s*/g, '), ' );
+            if ( img !== '' && img !== 'none' ) {
+                out.backgroundImage = img.slice( 0, 200 );
+            }
+            // Italic, case, lines and corners ride along only when set, so a row stays small.
+            if ( cs.fontStyle && cs.fontStyle !== 'normal' ) {
+                out.fontStyle = cs.fontStyle;
+            }
+            if ( cs.textTransform && cs.textTransform !== 'none' ) {
+                out.textTransform = cs.textTransform;
+            }
+            if ( cs.textDecorationLine && cs.textDecorationLine !== 'none' ) {
+                out.textDecorationLine = cs.textDecorationLine;
+            }
+            if ( cs.borderRadius && cs.borderRadius !== '0px' ) {
+                out.borderRadius = cs.borderRadius;
+            }
+            return out;
+        } catch ( e ) {
+            return null;
+        }
+    }
+
+    // ── Text that no longer reads on its block's fill ─────────────────────────
+    // Any CSS colour (rgb, oklab, color-mix) as sRGB 0-255 + alpha 0-1, read back
+    // from a 1×1 canvas; null where there is no canvas (tests).
+    let colourCtx;
+    function rgbaOf( css ) {
+        try {
+            colourCtx = colourCtx || document.createElement( 'canvas' ).getContext( '2d', { willReadFrequently: true } );
+            if ( ! colourCtx ) {
+                return null;
+            }
+            colourCtx.clearRect( 0, 0, 1, 1 );
+            // A value the canvas cannot parse leaves fillStyle as it was: set it
+            // over two different colours, and a real one reads the same both times.
+            colourCtx.fillStyle = '#000';
+            colourCtx.fillStyle = css;
+            const parsed = colourCtx.fillStyle;
+            colourCtx.fillStyle = '#fff';
+            colourCtx.fillStyle = css;
+            if ( colourCtx.fillStyle !== parsed ) {
+                return null;
+            }
+            colourCtx.fillRect( 0, 0, 1, 1 );
+            const d = colourCtx.getImageData( 0, 0, 1, 1 ).data;
+            return [ d[ 0 ], d[ 1 ], d[ 2 ], d[ 3 ] / 255 ];
+        } catch ( e ) {
+            return null;
+        }
+    }
+    function luminance( c ) {
+        const ch = c.slice( 0, 3 ).map( function ( v ) {
+            v /= 255;
+            return v <= 0.03928 ? v / 12.92 : Math.pow( ( v + 0.055 ) / 1.055, 2.4 );
+        } );
+        return ( 0.2126 * ch[ 0 ] ) + ( 0.7152 * ch[ 1 ] ) + ( 0.0722 * ch[ 2 ] );
+    }
+    // The flat colours an element paints, top layer first: each image layer a
+    // one-colour gradient (`linear-gradient(C,C)`, the library's fills and
+    // tints), then the background colour. Null when a layer is a picture or a
+    // blend of colours: what the text sits on cannot be judged.
+    function layersOf( cs ) {
+        const img = cs.backgroundImage || 'none';
+        const out = [];
+        const layers = img === 'none' ? [] : img.split( /,(?![^()]*(?:\([^()]*\)[^()]*)*\))/ );
+        for ( let i = 0; i < layers.length; i++ ) {
+            const top = layers[ i ].trim().match( /^linear-gradient\(([^()]*(?:\([^()]*\)[^()]*)*)\)$/ );
+            if ( ! top ) {
+                return null;
+            }
+            // Colour stops only: a direction (`90deg`, `to right`) is none, and a
+            // stop's one or two positions are dropped.
+            const stops = top[ 1 ].split( /,(?![^()]*\))/ ).map( function ( x ) {
+                return x.trim().replace( /(\s+-?[\d.]+(%|px)?)+$/, '' );
+            } ).filter( function ( x ) {
+                return ! /^(to\s|-?[\d.]+(deg|rad|grad|turn)$)/.test( x );
+            } );
+            const first = rgbaOf( stops[ 0 ] );
+            const last = rgbaOf( stops[ stops.length - 1 ] );
+            if ( ! first || ! last || first.join() !== last.join() ) {
+                return null;
+            }
+            out.push( first );
+        }
+        const bg = rgbaOf( cs.backgroundColor );
+        if ( bg ) {
+            out.push( bg );
+        }
+        return out;
+    }
+    // The colour text at this element sits on: every flat layer from it upward,
+    // a see-through tint laid over what is behind it, down to the first opaque
+    // one (the bare canvas reads as white, the browser's default). Null when a
+    // layer on the way is a picture or a blend (not judged).
+    function groundOf( n, win ) {
+        const stack = [];
+        const box = n.getBoundingClientRect();
+        for ( let p = n, from = null; p; from = p, p = p.parentElement ) {
+            if ( paintsUnder( p, from, box, win ) ) {
+                return null;
+            }
+            const layers = layersOf( win.getComputedStyle( p ) );
+            if ( ! layers ) {
+                return null;
+            }
+            for ( let i = 0; i < layers.length; i++ ) {
+                stack.push( layers[ i ] );
+                if ( layers[ i ][ 3 ] === 1 ) {
+                    return blend( stack );
+                }
+            }
+        }
+        stack.push( [ 255, 255, 255, 1 ] );
+        return blend( stack );
+    }
+    // What an element paints under its children besides its own background: a
+    // positioned child over the text's box that paints (a cover's image or
+    // overlay, a background video; never the editor's own empty layers) or a
+    // filled ::before / ::after spread over it. Text over it cannot be judged.
+    function paintsUnder( p, from, box, win ) {
+        for ( let c = p.firstElementChild; c; c = c.nextElementSibling ) {
+            if ( c !== from && /^(absolute|fixed)$/.test( win.getComputedStyle( c ).position || '' ) &&
+                overlaps( c.getBoundingClientRect(), box ) &&
+                ( /^(IMG|VIDEO|PICTURE|CANVAS)$/.test( c.tagName ) || c.querySelector( 'img,video,picture,canvas' ) || filled( win.getComputedStyle( c ) ) ) ) {
+                return true;
+            }
+        }
+        // A pseudo counts where it spreads over its element (an overlay), not
+        // where it is a mark beside the text (an eyebrow's dot).
+        const own = p.getBoundingClientRect();
+        return [ '::before', '::after' ].some( function ( pseudo ) {
+            const cs = win.getComputedStyle( p, pseudo );
+            return !! cs && typeof cs.content === 'string' && ! /^(|none|normal)$/.test( cs.content ) &&
+                parseFloat( cs.width ) >= own.width / 2 && parseFloat( cs.height ) >= own.height / 2 && filled( cs );
+        } );
+    }
+    // A fill that shows: a picture or blend, or a colour with any opacity.
+    function filled( cs ) {
+        const layers = layersOf( cs );
+        return layers === null || layers.some( function ( l ) {
+            return l[ 3 ] > 0;
+        } );
+    }
+    function overlaps( a, b ) {
+        return a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+    }
+    // Top-first layers laid over each other, the last opaque.
+    function blend( stack ) {
+        return stack.reduceRight( function ( under, l ) {
+            return [ 0, 1, 2 ].map( function ( k ) {
+                return ( l[ k ] * l[ 3 ] ) + ( under[ k ] * ( 1 - l[ 3 ] ) );
+            } ).concat( 1 );
+        } );
+    }
+    // Contrast of the text an element paints, in its own ink on its own ground;
+    // null where the ground is a picture or a blend (not judged).
+    function contrastAt( host, win ) {
+        const ground = groundOf( host, win );
+        const ink = ground ? rgbaOf( win.getComputedStyle( host ).color ) : null;
+        if ( ! ink ) {
+            return null;
+        }
+        const seen = [ 0, 1, 2 ].map( function ( k ) {
+            return ( ink[ k ] * ink[ 3 ] ) + ( ground[ k ] * ( 1 - ink[ 3 ] ) );
+        } );
+        const l1 = luminance( seen );
+        const l2 = luminance( ground );
+        return ( Math.max( l1, l2 ) + 0.05 ) / ( Math.min( l1, l2 ) + 0.05 );
+    }
+    // The text blocks in this block's subtree (itself included) whose text reads
+    // below 3:1 on the ground each actually sits on. Each run of text is judged
+    // at the element that paints it (a button's inner link, a coloured span): its
+    // own ink on its own fill, else the nearest one behind it. Whatever changed
+    // — a fill, a text colour, a block moved or added — the text is judged where
+    // it now is.
+    function unreadableTextOn( el, win, max ) {
+        try {
+            if ( ! el ) {
+                return [];
+            }
+            endTransitions( el );
+            const out = [];
+            const nodes = [ el ].concat( Array.prototype.slice.call( el.querySelectorAll( '[data-block]' ) ) );
+            for ( let i = 0; i < nodes.length && out.length < max; i++ ) {
+                const n = nodes[ i ];
+                // The text a reader sees: hidden editor UI (a drop zone) is not.
+                const text = ( typeof n.innerText === 'string' ? n.innerText : n.textContent || '' ).trim();
+                if ( n.querySelector( '[data-block]' ) || ! text ) {
+                    continue;
+                }
+                let worst = null;
+                const judged = [];
+                const walker = n.ownerDocument.createTreeWalker( n, 4 /* NodeFilter.SHOW_TEXT */ );
+                for ( let t = walker.nextNode(); t; t = walker.nextNode() ) {
+                    const host = t.parentElement;
+                    if ( ! host || ! t.nodeValue.trim() || judged.indexOf( host ) !== -1 || ! shownIn( host, n, win ) ) {
+                        continue;
+                    }
+                    judged.push( host );
+                    const ratio = contrastAt( host, win );
+                    if ( ratio !== null && ( worst === null || ratio < worst ) ) {
+                        worst = ratio;
+                    }
+                }
+                if ( worst !== null && worst < 3 ) {
+                    out.push( {
+                        clientId: n.getAttribute( 'data-block' ),
+                        text: text.slice( 0, 40 ),
+                        contrast: Math.round( worst * 10 ) / 10,
+                    } );
+                }
+            }
+            return out;
+        } catch ( e ) {
+            return [];
+        }
+    }
+    // Text a reader can see: not inside a style or script, nor under an element
+    // between it and its block that is not displayed or is invisible.
+    function shownIn( host, block, win ) {
+        for ( let p = host; p; p = p.parentElement ) {
+            if ( /^(STYLE|SCRIPT|NOSCRIPT|TEMPLATE)$/.test( p.tagName ) ) {
+                return false;
+            }
+            const cs = win.getComputedStyle( p );
+            if ( cs.display === 'none' || ( p === host && cs.visibility === 'hidden' ) ) {
+                return false;
+            }
+            if ( p === block ) {
+                return true;
+            }
+        }
+        return true;
     }
 
     // The block-editor canvas runs in an iframe; styles must be injected THERE.
@@ -1301,6 +1773,8 @@ return;
         window.zipwpEditorShared.rootClientId = rootClientId;
         window.zipwpEditorShared.isAiEditable = isAiEditable;
         window.zipwpEditorShared.isAiInsertableRoot = isAiInsertableRoot;
+        window.zipwpEditorShared.aiLockCause = aiLockCause;
+        window.zipwpEditorShared.insertLockCause = insertLockCause;
         window.zipwpEditorShared.bannedVisualAttrs = bannedVisualAttrs;
         window.zipwpEditorShared.isBannedVisualAttr = isBannedVisualAttr;
         window.zipwpEditorShared.styleSettingsOf = styleSettingsOf;
@@ -1308,6 +1782,13 @@ return;
         window.zipwpEditorShared.referencedIds = referencedIds;
         window.zipwpEditorShared.classDependents = classDependents;
         window.zipwpEditorShared.anchorDependents = anchorDependents;
+        window.zipwpEditorShared.learnClassTokens = learnClassTokens;
+        window.zipwpEditorShared.LEARN_WAIT_MS = LEARN_WAIT_MS;
+        window.zipwpEditorShared.keepDesignClasses = keepDesignClasses;
+        window.zipwpEditorShared.paintOf = paintOf;
+        window.zipwpEditorShared.learnFromCss = learnFromCss;
+        window.zipwpEditorShared.unreadableTextOn = unreadableTextOn;
+        window.zipwpEditorShared.nearClientId = nearClientId;
     }
     if ( typeof module !== 'undefined' && module.exports ) {
         module.exports = {
@@ -1332,9 +1813,20 @@ return;
             rootClientId,
             isAiEditable,
             isAiInsertableRoot,
+            aiLockCause,
+            insertLockCause,
             bannedVisualAttrs,
             isBannedVisualAttr,
             styleSettingsOf,
+            learnClassTokens,
+            LEARN_WAIT_MS,
+            keepDesignClasses,
+            isUtilityToken,
+            paintOf,
+            learnFromCss,
+            unreadableTextOn,
+            groundOf,
+            nearClientId,
         };
     }
 }() );
@@ -1543,8 +2035,7 @@ console.warn( '[ZIP AI:apply-change] dropped banned visual attr "%s" — styling
     }
     function assertSafeContent( name, attributes ) {
         const html = attributes && attributes.content;
-        // eslint-disable-next-line eqeqeq
-        if ( name === 'core/html' && html != null && html !== '' && ! isIframeEmbed( String( html ) ) ) {
+        if ( name === 'core/html' && ( html !== null && html !== undefined ) && html !== '' && ! isIframeEmbed( String( html ) ) ) {
             throw new Error( 'unsafe_content: core/html is not allowed. Build the content from registered blocks.' );
         }
         if ( unsafeValue( attributes, 0, name === 'core/html' ) ) {
@@ -1605,8 +2096,10 @@ return window.zipwpEditorShared;
     function liveness( sel, id ) {
         const block = sel.getBlock( id );
         if ( ! block ) {
-throw new Error( 'stale_client_id:' + id );
-}
+            const u = sharedEditorUtils();
+            const near = u && u.nearClientId ? u.nearClientId( sel, id ) : '';
+            throw new Error( 'stale_client_id:' + id + ( near ? ':' + near : '' ) );
+        }
         return block;
     }
 
@@ -1633,23 +2126,27 @@ return;
         const can = kind === 'remove' ? sel.canRemoveBlock
             : kind === 'move' ? sel.canMoveBlock
                 : sel.canEditBlock;
-        if ( typeof can === 'function' && can.call( sel, id ) === false ) {
-            throw new Error( 'locked_block:' + id );
-        }
-        if ( ! isAiEditable( sel, id, structural ) ) {
-            throw new Error( 'locked_block:' + id );
+        // The editing mode or shared content first: under it canRemove/canMove
+        // are false too, and 'locked' would send the user to an unlock that
+        // does not exist.
+        const cause = aiLockCause( sel, id, structural ) ||
+            ( typeof can === 'function' && can.call( sel, id ) === false ? 'locked' : '' );
+        if ( cause ) {
+            throw new Error( 'locked_block:' + id + ':' + cause );
         }
     }
 
     // Shared-content / editing-mode guard (editor-shared-utils, also read by
     // set-scripts and Quick Edit). Missing module → allow, like the lock guards.
-    function isAiEditable( sel, id, structural ) {
+    // The error's last part says why (`locked_block:<id>:<cause>`), so the brain
+    // can tell the user exactly what stops the change.
+    function aiLockCause( sel, id, structural ) {
         const u = sharedEditorUtils();
-        return u && u.isAiEditable ? u.isAiEditable( sel, id, structural ) : true;
+        return u && u.aiLockCause ? u.aiLockCause( sel, id, structural ) : '';
     }
-    function isAiInsertableRoot( sel, root ) {
+    function insertLockCause( sel, root ) {
         const u = sharedEditorUtils();
-        return u && u.isAiInsertableRoot ? u.isAiInsertableRoot( sel, root ) : true;
+        return u && u.insertLockCause ? u.insertLockCause( sel, root ) : '';
     }
 
     // Insert-time lock guard (GBR-2): insertBlocks / duplicateBlocks ADD a block to
@@ -1660,10 +2157,10 @@ return;
     // the brain surfaces it instead of relying on the dispatch to reject. Degrades
     // to ALLOW when the selector is absent (older Gutenberg) — never a false block.
     function assertInsertable( sel, root ) {
-        // eslint-disable-next-line eqeqeq
-        const lock = typeof sel.getTemplateLock === 'function' ? sel.getTemplateLock( root == null ? '' : root ) : false;
-        if ( lock === 'all' || lock === 'insert' || lock === 'contentOnly' || ! isAiInsertableRoot( sel, root ) ) {
-            throw new Error( 'locked_block:' + ( root || 'root' ) );
+        const lock = typeof sel.getTemplateLock === 'function' ? sel.getTemplateLock( ( root === null || root === undefined ) ? '' : root ) : false;
+        const cause = lock === 'all' || lock === 'insert' || lock === 'contentOnly' ? 'locked' : insertLockCause( sel, root );
+        if ( cause ) {
+            throw new Error( 'locked_block:' + ( root || 'root' ) + ':' + cause );
         }
     }
 
@@ -1704,8 +2201,7 @@ return;
         if ( typeof sel.canInsertBlockType !== 'function' ) {
 return;
 }
-        // eslint-disable-next-line eqeqeq
-        const target = root == null ? undefined : root;
+        const target = ( root === null || root === undefined ) ? undefined : root;
         for ( let i = 0; i < blocks.length; i++ ) {
             const name = blocks[ i ] && blocks[ i ].name;
             if ( ! name || sel.canInsertBlockType( name, target ) ) {
@@ -1731,10 +2227,10 @@ continue;
     // PERMITS moving existing children, so only 'all' blocks a move-in here.
     // Same degrade-to-ALLOW posture as assertInsertable.
     function assertMoveDestination( sel, root ) {
-        // eslint-disable-next-line eqeqeq
-        const lock = typeof sel.getTemplateLock === 'function' ? sel.getTemplateLock( root == null ? '' : root ) : false;
-        if ( lock === 'all' || lock === 'contentOnly' || ! isAiInsertableRoot( sel, root ) ) {
-            throw new Error( 'locked_block:' + ( root || 'root' ) );
+        const lock = typeof sel.getTemplateLock === 'function' ? sel.getTemplateLock( ( root === null || root === undefined ) ? '' : root ) : false;
+        const cause = lock === 'all' || lock === 'contentOnly' ? 'locked' : insertLockCause( sel, root );
+        if ( cause ) {
+            throw new Error( 'locked_block:' + ( root || 'root' ) + ':' + cause );
         }
     }
 
@@ -1779,8 +2275,7 @@ ids = ids.concat( op.clientIds );
 ids = ids.concat( op.order );
 }
         [ 'rootClientId', 'toRootClientId', 'before', 'after', 'clientId' ].forEach( function ( k ) {
-            // eslint-disable-next-line eqeqeq
-            if ( op[ k ] != null ) {
+            if ( op[ k ] !== null && op[ k ] !== undefined ) {
 ids.push( op[ k ] );
 }
         } );
@@ -1814,8 +2309,7 @@ return undefined;
             return resolveAnchor( sel, anchor.id, anchor.position ).parent;
         }
         if ( op.function === 'insertBlocks' ) {
-// eslint-disable-next-line eqeqeq
-return op.rootClientId == null ? '' : op.rootClientId;
+return ( op.rootClientId === null || op.rootClientId === undefined ) ? '' : op.rootClientId;
 }
         if ( op.function === 'moveBlocksToPosition' ) {
             // Mirrors runOp's destination resolution EXACTLY — the invariant this
@@ -1986,6 +2480,11 @@ return { valid, unknown };
 return a;
 }
         const targets = richTextAttrsOf( name );
+        // A block with no rich-text attr: leave the alias for the registry check,
+        // which reports it in unknown_attrs instead of losing the words silently.
+        if ( targets.length === 0 ) {
+            return a;
+        }
         // Route to ONE attr, never every rich-text attr the block declares. A block
         // with two (core/quote and core/pullquote both declare `value` AND `citation`
         // as source:html) got the SAME body copied into both, so "rewrite this quote"
@@ -2094,8 +2593,9 @@ s += ' ' + String( v );
                     'content_flatten:' + block.name + ':' + key +
                     '. This block\'s content carries inline formatting that a plain-text value would DROP' +
                     ' (the design pattern: styled spans / emphasis). Re-read the block with editor__get_context' +
-                    ' and rewrite its `html` (the rich value) with your new words INSIDE the same inline structure,' +
-                    ' not a flat string.',
+                    ' and rewrite its `html` (the rich value) with each tag around the new words that play the same part' +
+                    ' (the accent word keeps its emphasis, never the whole line), not a flat string. Only if the user\'s' +
+                    ' latest message asks to remove this formatting, resend the plain value with `dropFormatting: true` on the op.',
                 );
             }
         } );
@@ -2180,6 +2680,21 @@ continue;
         return out;
     }
 
+    // An attribute value as the page holds it: rich text as its HTML.
+    function attrJson( v ) {
+        return JSON.stringify( v, function ( _k, x ) {
+            return x && typeof x.toHTMLString === 'function' ? x.toHTMLString() : x;
+        } );
+    }
+
+    // Two classNames holding the same classes, in any order.
+    function sameTokens( a, b ) {
+        const split = function ( s ) {
+            return String( s || '' ).trim().split( /\s+/ ).filter( Boolean ).sort().join( ' ' );
+        };
+        return split( a ) === split( b );
+    }
+
     // INVARIANT — gs-* identity is immutable on a className write. updateBlockAttributes
     // replaces className wholesale, so an incoming string keeps the block's CURRENT gs-*
     // tokens verbatim and contributes only its NON-gs (utility) tokens; foreign gs-* are
@@ -2190,8 +2705,7 @@ continue;
  return t.indexOf( 'gs-' ) === 0;
 };
         const toTokens = function ( s ) {
-            // eslint-disable-next-line eqeqeq
-            return String( s == null ? '' : s ).trim().split( /\s+/ ).filter( Boolean );
+            return String( ( s === null || s === undefined ) ? '' : s ).trim().split( /\s+/ ).filter( Boolean );
         };
         const curGs = toTokens( currentClassName ).filter( isGs );
         const incUtil = toTokens( incomingClassName ).filter( function ( t ) {
@@ -2237,8 +2751,7 @@ return false;
         // getBlockOrder + per-id name probe is O(siblings); getBlocks(root)
         // materialized the ENTIRE destination tree (114-section pages) just to
         // take the first same-name sibling.
-        // eslint-disable-next-line eqeqeq
-        const order = sel.getBlockOrder( root == null || root === '' ? undefined : root ) || [];
+        const order = sel.getBlockOrder( ( root === null || root === undefined ) || root === '' ? undefined : root ) || [];
         blocks.forEach( function ( b ) {
             const matchId = order.find( function ( id ) {
                 return sel.getBlockName( id ) === b.name;
@@ -2461,12 +2974,10 @@ ed.unlockPostSaving( TYPEWRITER_SAVE_LOCK );
             if ( Array.isArray( op.clientIds ) ) {
 ids = ids.concat( op.clientIds );
 }
-            // eslint-disable-next-line eqeqeq
-            if ( op.rootClientId != null ) {
+            if ( op.rootClientId !== null && op.rootClientId !== undefined ) {
 ids.push( op.rootClientId );
 }
-            // eslint-disable-next-line eqeqeq
-            if ( op.clientId != null ) {
+            if ( op.clientId !== null && op.clientId !== undefined ) {
 ids.push( op.clientId );
 }
         }
@@ -2497,8 +3008,7 @@ return k;
     function liveAttrText( sel, id, attr ) {
         const b = sel.getBlock( id );
         const v = b && b.attributes ? b.attributes[ attr ] : undefined;
-        // eslint-disable-next-line eqeqeq
-        return v && typeof v.toHTMLString === 'function' ? v.toHTMLString() : String( v == null ? '' : v );
+        return v && typeof v.toHTMLString === 'function' ? v.toHTMLString() : String( ( v === null || v === undefined ) ? '' : v );
     }
     // Compared with what the store HOLDS after the stream's last write, not the
     // raw text it sent: the store may normalize a partial (an unclosed <strong>).
@@ -2609,8 +3119,7 @@ typing = true;
         if ( typewriterDisabled() ) {
 return;
 }
-        // eslint-disable-next-line eqeqeq
-        const tokens = String( target != null ? target : '' ).split( /(\s+)/ );
+        const tokens = String( ( target !== null && target !== undefined ) ? target : '' ).split( /(\s+)/ );
         if ( tokens.length <= 2 ) {
 return;
 }
@@ -2874,6 +3383,39 @@ return [];
 
     // The phantom animation names actually resolved on a block (its computed
     // animation-name minus any that have keyframes). '' / unreadable node → [].
+    // A live-CSS wait cut off by its cap, or whose CSS failed to load, resolves to this.
+    const CAPPED = 'capped';
+    // A written block's classes and, once its CSS has landed, what it renders.
+    function afterOf( clientId, paintSettled, written ) {
+        const a = window.wp.data.select( 'core/block-editor' ).getBlockAttributes( clientId );
+        const out = { clientId, className: a && typeof a.className === 'string' ? a.className : '' };
+        // Its words (a RichText value prints as its HTML).
+        const words = a ? String( a.text !== undefined ? a.text : a.content || '' ).replace( /<[^>]+>/g, '' ) : '';
+        if ( words ) {
+            out.text = words.slice( 0, 160 );
+        }
+        // Every other attribute the write set, as the block now holds it (a link
+        // shows nowhere in the classes, words or paint).
+        ( written || [] ).forEach( function ( k ) {
+            if ( a && a[ k ] !== undefined && [ 'className', 'text', 'content' ].indexOf( k ) === -1 ) {
+                out.attrs = out.attrs || {};
+                out.attrs[ k ] = typeof a[ k ] === 'string' ? a[ k ].slice( 0, 160 ) : a[ k ];
+            }
+        } );
+        // Unpainted styling reads as the old look: the entry says paint_pending.
+        if ( ! paintSettled ) {
+            return out;
+        }
+        const ctx = canvasCtx();
+        const u = sharedEditorUtils();
+        const el = ctx.doc.querySelector( '[data-block="' + clientId + '"]' );
+        const paint = u && u.paintOf ? u.paintOf( el, ctx.win ) : null;
+        if ( paint ) {
+            out.computed = paint;
+        }
+        return out;
+    }
+
     function phantomAnimationsOnBlock( clientId ) {
         const ctx = canvasCtx();
         const el = ctx.doc.querySelector( '[data-block="' + clientId + '"]' );
@@ -2907,8 +3449,10 @@ return [];
     // canvas BEFORE the settle/no-op check reads computed styles, so the live
     // preview and the verification both converge to saved-page truth instantly.
     // Session-deduped per token; network-tolerant (the rpc reply must never
-    // hang on this — hard 1500ms cap, failure = canvas converges on save).
-    const _liveJitRequested = {}; // token → 1 (session-scoped request dedupe)
+    // hang on this — hard 4000ms cap, well inside the brain's 20s wait; the reply
+    // reports paint only once this CSS lands; failure = canvas converges on save).
+    // token → its fetch while in flight, then 1 (session-scoped request dedupe).
+    const _liveJitRequested = {};
     function collectPlanClassNames( ops ) {
         const out = [];
         function fromBlocks( blocks ) {
@@ -2947,61 +3491,98 @@ out.push( op.attributes.className );
             // md:/lg: variant unless the variant arrives at the SAME server
             // parity alongside it. Server output is the SSOT cascade — inject
             // it wholesale.
+            const apiFetch = window.wp && window.wp.apiFetch;
+            if ( ! apiFetch ) {
+                return Promise.resolve();
+            }
             const missing = [];
+            // A token an earlier call asked for whose answer has not landed:
+            // this reply waits on that same fetch.
+            const waits = [];
             for ( let c = 0; c < classNames.length; c++ ) {
                 const toks = String( classNames[ c ] ).trim().split( /\s+/ );
                 for ( let t = 0; t < toks.length; t++ ) {
                     const tok = toks[ t ];
-                    if ( ! tok || tok.indexOf( 'gs-' ) === 0 || _liveJitRequested[ tok ] ) {
+                    if ( ! tok || tok.indexOf( 'gs-' ) === 0 || missing.indexOf( tok ) !== -1 ) {
 continue;
 }
-                    _liveJitRequested[ tok ] = 1;
+                    if ( _liveJitRequested[ tok ] ) {
+                        if ( _liveJitRequested[ tok ] !== 1 && waits.indexOf( _liveJitRequested[ tok ] ) === -1 ) {
+                            waits.push( _liveJitRequested[ tok ] );
+                        }
+                        continue;
+                    }
                     missing.push( tok );
                 }
             }
-            if ( ! missing.length ) {
-return Promise.resolve();
-}
-            const apiFetch = window.wp && window.wp.apiFetch;
-            if ( ! apiFetch ) {
-return Promise.resolve();
-}
-            const fetchP = apiFetch( {
-                path: '/spectra-blocks/v1/global-styles/jit-compile',
-                method: 'POST',
-                data: { class_strings: [ missing.join( ' ' ) ] },
-            } ).then( function ( res ) {
-                const css = res && typeof res.css === 'string' ? res.css : '';
-                if ( ! css ) {
-return;
-}
-                let styleEl = ctx.doc.getElementById( 'zipwp-gbs-live-jit' );
-                if ( ! styleEl ) {
-                    styleEl = ctx.doc.createElement( 'style' );
-                    styleEl.id = 'zipwp-gbs-live-jit';
-                    ( ctx.doc.head || ctx.doc.documentElement ).appendChild( styleEl );
-                }
-                styleEl.textContent = ( styleEl.textContent || '' ) + '\n' + css;
-            } ).catch( function () {
-                // Un-mark on FAILURE so a later plan retries. Marking at collection
-                // time is what dedupes a burst inside one plan, but keeping the mark
-                // after a failed request meant one transient REST error (or a site
-                // whose spectra-blocks predates the jit-compile route, where EVERY
-                // request 404s) left those tokens uncompiled for the whole editor
-                // session. Two user-visible consequences, not one: the section renders
-                // unstyled until save+reload, AND classNameHasLiveUtility then reads a
-                // correctly-applied className as a no-op — so the paint check reports a
-                // false no-op and the brain nudges the model to "fix" working styling.
-                // Not un-marked on the 1500ms cap: that request is still in flight and
-                // will inject when it lands, so a retry there would just duplicate it.
-                for ( let m = 0; m < missing.length; m++ ) {
-                    delete _liveJitRequested[ missing[ m ] ];
-                }
-            } );
+            // One token an entry, at most 500 entries a request: the route cuts an
+            // entry at 500 characters and reads only the first 500 entries.
+            for ( let k = 0; k < missing.length; k += 500 ) {
+                const chunk = missing.slice( k, k + 500 );
+                const fetchP = Promise.resolve( apiFetch( {
+                    path: '/spectra-blocks/v1/global-styles/jit-compile',
+                    method: 'POST',
+                    data: { class_strings: chunk },
+                } ) ).then( function ( res ) {
+                    const answered = res && typeof res.css === 'string';
+                    const css = answered ? res.css : '';
+                    const u = sharedEditorUtils();
+                    if ( u && u.learnFromCss && answered ) {
+                        u.learnFromCss( chunk, css );
+                    }
+                    if ( css ) {
+                        let styleEl = ctx.doc.getElementById( 'zipwp-gbs-live-jit' );
+                        if ( ! styleEl ) {
+                            styleEl = ctx.doc.createElement( 'style' );
+                            styleEl.id = 'zipwp-gbs-live-jit';
+                            ( ctx.doc.head || ctx.doc.documentElement ).appendChild( styleEl );
+                        }
+                        styleEl.textContent = ( styleEl.textContent || '' ) + '\n' + css;
+                    }
+                    chunk.forEach( function ( tok ) {
+                        _liveJitRequested[ tok ] = 1;
+                    } );
+                    return answered ? undefined : CAPPED;
+                } ).catch( function () {
+                    // Un-mark on FAILURE so a later plan retries. Marking at collection
+                    // time is what dedupes a burst inside one plan, but keeping the mark
+                    // after a failed request meant one transient REST error (or a site
+                    // whose spectra-blocks predates the jit-compile route, where EVERY
+                    // request 404s) left those tokens uncompiled for the whole editor
+                    // session. Two user-visible consequences, not one: the section renders
+                    // unstyled until save+reload, AND classNameHasLiveUtility then reads a
+                    // correctly-applied className as a no-op — so the paint check reports a
+                    // false no-op and the brain nudges the model to "fix" working styling.
+                    // Not un-marked on the cap: that request is still in flight and
+                    // will inject when it lands, so a retry there would just duplicate it.
+                    chunk.forEach( function ( tok ) {
+                        delete _liveJitRequested[ tok ];
+                    } );
+                    return CAPPED;
+                } );
+                chunk.forEach( function ( tok ) {
+                    _liveJitRequested[ tok ] = fetchP;
+                } );
+                waits.push( fetchP );
+            }
+            if ( ! waits.length ) {
+                return Promise.resolve();
+            }
             const capP = new Promise( function ( resolve ) {
-                setTimeout( resolve, 1500 );
+                setTimeout( function () {
+                    // A fetch that never settles must not hold every later write
+                    // that uses these tokens: past the cap they read as requested.
+                    missing.forEach( function ( tok ) {
+                        if ( typeof _liveJitRequested[ tok ] === 'object' ) {
+                            _liveJitRequested[ tok ] = 1;
+                        }
+                    } );
+                    resolve( CAPPED );
+                }, 4000 );
             } );
-            return Promise.race( [ fetchP, capP ] );
+            return Promise.race( [ Promise.all( waits ).then( function ( r ) {
+                return r.indexOf( CAPPED ) === -1 ? undefined : CAPPED;
+            } ), capP ] );
         } catch ( e ) {
             return Promise.resolve();
         }
@@ -3030,6 +3611,7 @@ return;
             const persistP = u.queueSectionGbsForSave( apiFetch, styles, postId ).catch( function ( e ) {
                 // eslint-disable-next-line no-console -- developer signal; the section still inserts + persists on Save
                 console.warn( '[ZIP AI:apply-change] section GBS preview failed — section may render unstyled until Save', e );
+                return CAPPED;
             } );
             // The preview render folds into the reply-blocking liveCssReady below. A
             // REST *rejection* is caught above, but a stalled/hung socket never
@@ -3038,7 +3620,9 @@ return;
             // tuning avoids). Cap it the same way ensureLiveUtilityCss caps its fetch
             // so the reply always fires; the paint still converges on Save.
             const capP = new Promise( function ( resolve ) {
-                setTimeout( resolve, 1500 );
+                setTimeout( function () {
+                    resolve( CAPPED );
+                }, 1500 );
             } );
             return Promise.race( [ persistP, capP ] );
         } catch ( e ) {
@@ -3330,7 +3914,8 @@ Array.prototype.push.apply( sink, parts.unknown );
     // Move targets grouped by source root (multi-parent safe; preserves input order
     // at the destination by advancing insertAt per group). Shared shape with the
     // 5-kind move case. `toRoot` may be KEEP_CURRENT_PARENT, in which case each
-    // group moves within its own parent.
+    // group moves within its own parent. `insertAt` may be a function of the
+    // group and the last block landed before it, read as each group lands.
     function moveTargetsGrouped( sel, dis, targets, toRoot, insertAt ) {
         const groups = {};
         const groupOrder = [];
@@ -3343,6 +3928,7 @@ Array.prototype.push.apply( sink, parts.unknown );
             groups[ fromRoot ].push( id );
         } );
         let moveIdx = 0;
+        let prevLast = null;
         groupOrder.forEach( function ( fromRoot ) {
             if ( moveIdx > 0 && typeof dis.__unstableMarkNextChangeAsNotPersistent === 'function' ) {
                 dis.__unstableMarkNextChangeAsNotPersistent();
@@ -3350,6 +3936,11 @@ Array.prototype.push.apply( sink, parts.unknown );
             moveIdx++;
             const grp = groups[ fromRoot ];
             const dest = toRoot === KEEP_CURRENT_PARENT ? fromRoot : toRoot;
+            if ( typeof insertAt === 'function' ) {
+                dis.moveBlocksToPosition( grp, fromRoot, dest, insertAt( grp, prevLast ) );
+                prevLast = grp[ grp.length - 1 ];
+                return;
+            }
             dis.moveBlocksToPosition( grp, fromRoot, dest, insertAt );
             // Advance ONLY when every group lands in the same container. The
             // accumulator exists to preserve input order at a SHARED destination;
@@ -3429,8 +4020,7 @@ Array.prototype.push.apply( sink, parts.unknown );
         // Block-safety pre-check for mutating ops (locked / synced / template).
         const mutKind = MUTATION_KIND[ op.function ];
         if ( mutKind ) {
-            // eslint-disable-next-line eqeqeq
-            const mutTargets = op.clientIds || ( op.rootClientId != null ? [ op.rootClientId ] : [] );
+            const mutTargets = op.clientIds || ( ( op.rootClientId !== null && op.rootClientId !== undefined ) ? [ op.rootClientId ] : [] );
             mutTargets.forEach( function ( id ) {
  assertMutable( sel, id, mutKind, op.function !== 'updateBlockAttributes' );
 } );
@@ -3443,6 +4033,7 @@ Array.prototype.push.apply( sink, parts.unknown );
 } );
                 const sinkU = [];
                 const iconSinkU = [];
+                const designSink = [];
                 // Normalize + fail-closed pre-checks for ALL targets BEFORE any
                 // dispatch, so a rejected write (e.g. a content flatten) fails the
                 // whole op with NO partial apply — the model gets a clean typed
@@ -3452,17 +4043,32 @@ Array.prototype.push.apply( sink, parts.unknown );
                     assertSafeContent( blk.name, op.attributes );
                     const norm = normalizePlanAttrs( blk.name, op.attributes, sinkU, blk.attributes, iconSinkU );
                     // FAIL CLOSED — a plain-text content write must not silently
-                    // strip the block's inline formatting (the "make it 4/5" defect).
-                    assertNoContentFlatten( blk, norm );
-                    // gs-* identity is immutable on a className write (anti-clobber):
-                    // keep the block's own gs- tokens, apply only the model's utilities.
+                    // strip the block's inline formatting (the "make it 4/5" defect),
+                    // unless the op says the user asked to drop it.
+                    if ( op.dropFormatting !== true ) {
+                        assertNoContentFlatten( blk, norm );
+                    }
+                    // A className write keeps the block's design (gs- identity,
+                    // library classes, converter markers) and replaces only utilities.
                     if ( typeof norm.className === 'string' ) {
-                        norm.className = reconcileClassName(
+                        norm.className = keepDesignClasses(
                             blk.attributes && blk.attributes.className,
                             norm.className,
+                            designSink,
                         );
                     }
                     return { id, blk, norm };
+                } );
+                // A write that leaves every attribute it names as it was changed nothing.
+                const noop = planned.length > 0 && planned.every( function ( p ) {
+                    const before = p.blk.attributes || {};
+                    const after = deepMerge( before, p.norm );
+                    return Object.keys( p.norm ).every( function ( k ) {
+                        // keepDesignClasses reorders tokens: the same set paints the same.
+                        return k === 'className'
+                            ? sameTokens( after[ k ], before[ k ] )
+                            : attrJson( after[ k ] ) === attrJson( before[ k ] );
+                    } );
                 } );
                 // Apply the final attrs (persistent). The typewriter flourish is
                 // added uniformly afterwards by the runPlan before/after text diff
@@ -3478,8 +4084,12 @@ markNonPersistent( dis );
                     dis.updateBlockAttributes( p.id, deepMerge( p.blk.attributes || {}, p.norm ) );
                 } );
                 return {
+                    noop: noop || undefined,
                     unknown_attrs: sinkU.length ? sinkU : undefined,
                     unknown_icons: iconSinkU.length ? iconSinkU : undefined,
+                    design_classes_ignored: designSink.length ? designSink.filter( function ( t, i ) {
+                        return designSink.indexOf( t ) === i;
+                    } ) : undefined,
                 };
             }
             case 'insertBlocks': {
@@ -3490,8 +4100,7 @@ markNonPersistent( dis );
                     const ra = resolveAnchor( sel, insAnchor.id, insAnchor.position );
                     insRoot = ra.parent === '' ? null : ra.parent;
                     insIndex = ra.index;
-                // eslint-disable-next-line eqeqeq
-                } else if ( op.rootClientId != null ) {
+                } else if ( op.rootClientId !== null && op.rootClientId !== undefined ) {
                     liveness( sel, op.rootClientId );
                 }
                 assertInsertable( sel, insRoot ); // GBR-2 — destination container lock
@@ -3514,8 +4123,7 @@ markNonPersistent( dis );
                 // Refuse a child the destination will not accept, BEFORE dispatch —
                 // Gutenberg would mint ids and drop the block silently.
                 assertAllowedChildren( sel, insRoot, insBlocks );
-                // eslint-disable-next-line eqeqeq
-                dis.insertBlocks( insBlocks, insIndex, insRoot == null ? undefined : insRoot );
+                dis.insertBlocks( insBlocks, insIndex, ( insRoot === null || insRoot === undefined ) ? undefined : insRoot );
                 return {
                     new_client_ids: insBlocks.map( function ( b ) {
  return b.clientId;
@@ -3530,8 +4138,13 @@ markNonPersistent( dis );
  liveness( sel, id );
 } );
                 const rmImpact = removalImpact( sel, op.clientIds );
-                dis.removeBlocks( op.clientIds );
-                return rmImpact ? { impact: rmImpact } : {};
+                // No selectPrevious: a neighbour the user never picked would scope their next turn.
+                dis.removeBlocks( op.clientIds, false );
+                const rmOut = { removed: ( op.clientIds || [] ).slice() };
+                if ( rmImpact ) {
+                    rmOut.impact = rmImpact;
+                }
+                return rmOut;
             }
             case 'moveBlocksToPosition': {
                 if ( op.order ) {
@@ -3545,7 +4158,22 @@ markNonPersistent( dis );
                 if ( mvAnchor ) {
                     const rm = resolveAnchor( sel, mvAnchor.id, mvAnchor.position );
                     toRoot = rm.parent;
-                    insertAt = rm.index;
+                    // Gutenberg reads the index in the list without the moved blocks,
+                    // so the ones above the anchor in its parent no longer count.
+                    const destOrder = sel.getBlockOrder( rm.parent ) || [];
+                    const fromAnchor = rm.index - op.clientIds.filter( function ( id ) {
+                        const at = destOrder.indexOf( id );
+                        return at !== -1 && at < rm.index;
+                    } ).length;
+                    // Read per group as it lands (one move per source parent): the
+                    // first at the anchor, each next one after the group before it.
+                    insertAt = function ( grp, prevLast ) {
+                        const order = ( sel.getBlockOrder( rm.parent ) || [] ).filter( function ( id ) {
+                            return grp.indexOf( id ) === -1;
+                        } );
+                        const at = order.indexOf( prevLast || mvAnchor.id );
+                        return at === -1 ? fromAnchor : at + ( prevLast || mvAnchor.position === 'after' ? 1 : 0 );
+                    };
                 } else {
                     // Distinguish an EXPLICIT page-root destination (null) from an
                     // OMITTED one (undefined). Collapsing both to '' meant a plan
@@ -3712,6 +4340,84 @@ newIds.push( id );
         }
     }
 
+    // clientId → { from, to }: a rename uniqueAnchors made this page load.
+    const renamedAnchors = Object.create( null );
+
+    // A copied or inserted block keeps its anchor, and two blocks with one
+    // anchor are two elements with one id: a link to it reaches only the first.
+    // A new block whose anchor another block holds takes the next free one
+    // (`stats` → `stats-2`). Returns each rename, clientId → its new anchor.
+    function uniqueAnchors( sel, dis, ids ) {
+        const renamed = {};
+        if ( typeof sel.getClientIdsWithDescendants !== 'function' || typeof sel.getClientIdsOfDescendants !== 'function' ) {
+            return renamed;
+        }
+        const minted = ids.concat( sel.getClientIdsOfDescendants( ids ) ).filter( function ( id, i, all ) {
+            return all.indexOf( id ) === i;
+        } );
+        const taken = {};
+        sel.getClientIdsWithDescendants().forEach( function ( id ) {
+            const a = minted.indexOf( id ) === -1 && ( sel.getBlockAttributes( id ) || {} ).anchor;
+            if ( a ) {
+                taken[ a ] = true;
+            }
+        } );
+        minted.forEach( function ( id ) {
+            const a = ( sel.getBlockAttributes( id ) || {} ).anchor;
+            if ( ! a ) {
+                return;
+            }
+            let next = a;
+            for ( let n = 2; taken[ next ]; n++ ) {
+                next = a + '-' + n;
+            }
+            taken[ next ] = true;
+            if ( next !== a ) {
+                dis.updateBlockAttributes( id, { anchor: next } );
+                renamed[ id ] = next;
+                renamedAnchors[ id ] = { from: a, to: next };
+            }
+        } );
+        return renamed;
+    }
+
+    // A renamed block takes its anchor back once no other block holds it (a
+    // section replaced over two calls: the copy inserted, then the old one
+    // removed), so links to it reach it, unless a block now links to its new
+    // anchor. Returns each restore, clientId → anchor.
+    function restoreAnchors( sel, dis ) {
+        const restored = {};
+        const ids = Object.keys( renamedAnchors );
+        if ( ! ids.length || typeof sel.getClientIdsWithDescendants !== 'function' ) {
+            return restored;
+        }
+        const held = {};
+        let attrsText = '';
+        sel.getClientIdsWithDescendants().forEach( function ( id ) {
+            const attrs = sel.getBlockAttributes( id ) || {};
+            if ( attrs.anchor ) {
+                held[ attrs.anchor ] = true;
+            }
+            attrsText += attrJson( attrs );
+        } );
+        ids.forEach( function ( id ) {
+            const r = renamedAnchors[ id ];
+            // Gone, or its anchor changed since: not this rename's to undo.
+            if ( ! sel.getBlock( id ) || ( sel.getBlockAttributes( id ) || {} ).anchor !== r.to ) {
+                delete renamedAnchors[ id ];
+            // A link written to the new anchor keeps it.
+            } else if ( new RegExp( '#' + r.to.replace( /[.*+?^${}()|[\]\\]/g, '\\$&' ) + '(?![\\w-])' ).test( attrsText ) ) {
+                delete renamedAnchors[ id ];
+            } else if ( ! held[ r.from ] ) {
+                dis.updateBlockAttributes( id, { anchor: r.from } );
+                held[ r.from ] = true;
+                restored[ id ] = r.from;
+                delete renamedAnchors[ id ];
+            }
+        } );
+        return restored;
+    }
+
     // [RTRACE] browser-side round-trip tracer. Always pushes structured entries
     // into window.__zipwpTrace (read via agent-browser eval); the console mirror is
     // GATED behind window.ZIPAI_CONFIG.debug so it doesn't spam every shopper's
@@ -3762,7 +4468,7 @@ newIds.push( id );
         return true;
     }
 
-    function runPlan( args ) {
+    function runPlan( args, unreadableBefore ) {
         if ( ! window.wp || ! window.wp.data || ! window.wp.blocks ) {
             return { success: false, error: 'block_editor_unavailable' };
         }
@@ -3777,8 +4483,7 @@ return { success: false, error: 'block_editor_unavailable' };
         // set-scripts; a missing shared module cannot verify, so it refuses too.
         const expectedPostId = args && args.post_id;
         const u = sharedEditorUtils();
-        // eslint-disable-next-line eqeqeq
-        const refusal = u && u.postIdRefusal ? u.postIdRefusal( expectedPostId ) : ( expectedPostId != null
+        const refusal = u && u.postIdRefusal ? u.postIdRefusal( expectedPostId ) : ( ( expectedPostId !== null && expectedPostId !== undefined )
             ? { reason: 'post_id_unresolvable', detail: 'expected=' + expectedPostId + ',live=null', live: null }
             : null );
         if ( refusal ) {
@@ -3824,6 +4529,7 @@ scopeLock = live;
 } ),
         } );
 
+        let minted = [];
         for ( let i = 0; i < ops.length; i++ ) {
             try {
                 const op = ops[ i ] || {};
@@ -3834,8 +4540,7 @@ assertWithinScope( sel, op, scopeLock );
 }
                 // [RTRACE] EXEC #2 — the exact wp.data.dispatch('core/block-editor') call about
                 // to fire, with its resolved args + the LIVE target block(s) it will hit.
-                // eslint-disable-next-line eqeqeq
-                const __tids = op.clientIds || ( op.clientId != null ? [ op.clientId ] : ( op.rootClientId != null ? [ op.rootClientId ] : [] ) );
+                const __tids = op.clientIds || ( ( op.clientId !== null && op.clientId !== undefined ) ? [ op.clientId ] : ( ( op.rootClientId !== null && op.rootClientId !== undefined ) ? [ op.rootClientId ] : [] ) );
                 rtrace( 'runOp:dispatch', {
                     index: i, fn: op.function,
                     dispatch: "wp.data.dispatch('core/block-editor')." + op.function + '(...)',
@@ -3869,6 +4574,7 @@ assertWithinScope( sel, op, scopeLock );
                 const entry = { index: i };
                 if ( res && res.new_client_ids && res.new_client_ids.length ) {
 entry.new_client_ids = res.new_client_ids;
+                    minted = minted.concat( res.new_client_ids );
 }
                 if ( res && res.result_text ) {
 entry.result_text = res.result_text;
@@ -3879,8 +4585,17 @@ entry.unknown_attrs = res.unknown_attrs;
                 if ( res && res.unknown_icons && res.unknown_icons.length ) {
 entry.unknown_icons = res.unknown_icons;
 }
+                if ( res && res.design_classes_ignored ) {
+entry.design_classes_ignored = res.design_classes_ignored;
+}
+                if ( res && res.noop ) {
+entry.noop = true;
+}
                 if ( res && res.impact ) {
 entry.impact = res.impact;
+}
+                if ( res && res.removed && res.removed.length ) {
+entry.removed = res.removed;
 }
                 // Judged right after its own dispatch (the store applies it
                 // synchronously): a later op in this plan may remove what it minted.
@@ -3903,6 +4618,15 @@ entry.impact = res.impact;
             }
         }
 
+        // Once the whole plan ran: a block a later op removed no longer holds its anchor.
+        minted = minted.filter( function ( id ) {
+            return sel.getBlock( id );
+        } );
+        // A link to the old anchor still reaches the block that held it first:
+        // the reply names every rename.
+        const anchorsRestored = restoreAnchors( sel, coalescingDispatch( dis ) );
+        const anchorsRenamed = minted.length ? uniqueAnchors( sel, coalescingDispatch( dis ), minted ) : {};
+
         // LIVE-JIT: compile + inject CSS for utility tokens this plan introduced
         // (inserted blocks included — the className collector below only covers
         // updateBlockAttributes). Kicked off NOW so the network round-trip runs
@@ -3911,8 +4635,7 @@ entry.impact = res.impact;
         const utilCssReady = ensureLiveUtilityCss( collectPlanClassNames( ops ) );
 
         // Auto-focus: honour an explicit trailing selectBlock (model-driven), else leave selection.
-        // eslint-disable-next-line eqeqeq
-        const postId = livePostId != null ? livePostId : expectedPostId;
+        const postId = ( livePostId !== null && livePostId !== undefined ) ? livePostId : expectedPostId;
         // Fold the generated-section GBS persist into the readiness promise so the
         // paint settle below waits for the class bodies to land before it reads
         // computed styles. Only when the brain attached section styles AND a valid
@@ -3921,7 +4644,12 @@ entry.impact = res.impact;
         const gbsReady = sectionStyles && postId
             ? persistSectionStyles( sectionStyles, postId )
             : Promise.resolve();
-        const liveCssReady = Promise.all( [ utilCssReady, gbsReady ] );
+        // The page's new CSS landed before the reply (not cut off by a cap): only
+        // then does the reply's `after` say what the block renders.
+        let paintSettled = false;
+        const liveCssReady = Promise.all( [ utilCssReady, gbsReady ] ).then( function ( r ) {
+            paintSettled = r.indexOf( CAPPED ) === -1;
+        } );
         return new Promise( function ( resolve ) {
             // M5 — TWO-PHASE settle. The 120ms snapshot is a heuristic: a slow
             // re-render (large page, busy main thread) can leave the computed
@@ -3930,7 +4658,14 @@ entry.impact = res.impact;
             // CONFIRMED by a second unchanged reading 160ms later; ops whose
             // style already moved at phase 1 (the common case) pay nothing extra
             // and the reply leaves at 120ms exactly as before.
+            let replied = false;
             function finishReply( classNames ) {
+                if ( replied ) {
+                    return;
+                }
+                replied = true;
+                document.removeEventListener( 'visibilitychange', replyIfHidden );
+                const unreadableSeen = Object.create( null );
                 for ( let s = 0; s < applied.length; s++ ) {
                     // Phantom motion: a className op whose block resolves an
                     // `animation-name` with NO `@keyframes` (e.g. `animate-bounce`
@@ -3958,6 +4693,26 @@ entry.impact = res.impact;
                             applied[ s ].phantom_animations = phantoms;
                         }
                     }
+                    // What an attribute write left: each block's classes, words and
+                    // what it now renders, so the model reads the result instead of
+                    // re-reading.
+                    if ( op && op.function === 'updateBlockAttributes' && op.attributes &&
+                        Array.isArray( op.clientIds ) ) {
+                        applied[ s ].after = op.clientIds.slice( 0, 6 ).map( function ( id ) {
+                            return afterOf( id, paintSettled, Object.keys( op.attributes ) );
+                        } );
+                    }
+                    // Whatever this operation changed or added, its text is judged
+                    // where it now sits; unjudgeable until the new styling painted.
+                    const touched = op ? blocksTouched( op, applied[ s ] ) : [];
+                    if ( touched.length && ! paintSettled ) {
+                        applied[ s ].paint_pending = true;
+                    } else if ( touched.length ) {
+                        const unreadable = unreadableAfter( touched, unreadableSeen, unreadableBefore );
+                        if ( unreadable.length ) {
+                            applied[ s ].unreadable_text = unreadable;
+                        }
+                    }
                 }
                 // [RTRACE] EXEC #4 — the reply Gutenberg sends back (after the
                 // paint-settle no-op check — 120ms, +160ms confirm when needed).
@@ -3973,12 +4728,16 @@ entry.impact = res.impact;
                     applied: JSON.parse( JSON.stringify( applied ) ),
                     failed: JSON.parse( JSON.stringify( failed ) ),
                 } );
-                resolve( { success: true, data: { post_id: postId, applied, failed } } );
+                const data = { post_id: postId, applied, failed };
+                if ( Object.keys( anchorsRenamed ).length ) {
+                    data.anchors_renamed = anchorsRenamed;
+                }
+                if ( Object.keys( anchorsRestored ).length ) {
+                    data.anchors_restored = anchorsRestored;
+                }
+                resolve( { success: true, data } );
             }
-            setTimeout( function () {
-              liveCssReady.then( function () {
-                return whenTypewriterIdle( 3000 );
-              } ).then( function () {
+            function planClassNames() {
                 const classNames = [];
                 for ( let a = 0; a < applied.length; a++ ) {
                     const o = ops[ applied[ a ].index ];
@@ -3986,6 +4745,31 @@ entry.impact = res.impact;
                         classNames.push( o.attributes.className );
                     }
                 }
+                return classNames;
+            }
+            // A hidden tab (switched away, or a covered window) holds timers back
+            // for up to a minute, so the settle below, and the caps on the CSS
+            // fetches, would miss the brain's wait and a write that landed reads
+            // as lost. Nobody sees a hidden page: land the full text and reply now,
+            // before the page has painted the write: `paint_pending`.
+            function replyIfHidden() {
+                if ( document.visibilityState !== 'hidden' ) {
+                    return;
+                }
+                flushTypewriter();
+                paintSettled = false;
+                finishReply( planClassNames() );
+            }
+            if ( document.visibilityState === 'hidden' ) {
+                replyIfHidden();
+                return;
+            }
+            document.addEventListener( 'visibilitychange', replyIfHidden );
+            setTimeout( function () {
+              liveCssReady.then( function () {
+                return whenTypewriterIdle( 3000 );
+              } ).then( function () {
+                const classNames = planClassNames();
                 // (COMPUTED-EFFECT CHECK DELETED 2026-08-21 — the verdict layer.)
                 //
                 // Phase 1 snapshotted every touched block's full computed style,
@@ -4027,7 +4811,109 @@ entry.impact = res.impact;
         if ( signal && typeof signal.addEventListener === 'function' ) {
             signal.addEventListener( 'abort', flushTypewriter, { once: true } );
         }
-        return runPlan( args );
+        // Know which of the written blocks' classes are utilities before writing
+        // (keepDesignClasses); a block class still unanswered at the cap keeps only gs-*.
+        const u = sharedEditorUtils();
+        const learning = u && u.learnClassTokens ? u.learnClassTokens( classNamesToWrite( args ) ) : null;
+        if ( ! learning ) {
+            return runWithUnreadableBefore( args );
+        }
+        return Promise.race( [ learning, new Promise( function ( r ) {
+            setTimeout( r, u.LEARN_WAIT_MS );
+        } ) ] ).then( function () {
+            return signal && signal.aborted ? { success: false, error: 'cancelled' } : runWithUnreadableBefore( args );
+        } );
+    }
+
+    // Text that already did not read before this write is not this write's doing:
+    // the reply names only what the write made unreadable (unreadableAfter).
+    // Kept per call: an earlier call may still be waiting on its CSS.
+    function runWithUnreadableBefore( args ) {
+        const unreadableBefore = Object.create( null );
+        const u = sharedEditorUtils();
+        if ( u && u.unreadableTextOn && window.wp && window.wp.data ) {
+            const ctx = canvasCtx();
+            const read = Object.create( null );
+            ( args && Array.isArray( args.operations ) ? args.operations : [] ).forEach( function ( op ) {
+                ( op ? blocksOnPageTouched( op ) : [] ).forEach( function ( id ) {
+                    // Blocks a replace swaps for new ones get new ids: their text is known by its words.
+                    const swapped = op.function === 'replaceInnerBlocks' || op.function === 'replaceBlocks';
+                    if ( read[ id ] === 'swapped' || ( read[ id ] && ! swapped ) ) {
+                        return;
+                    }
+                    read[ id ] = swapped ? 'swapped' : 'kept';
+                    u.unreadableTextOn( ctx.doc.querySelector( '[data-block="' + id + '"]' ), ctx.win, 50 ).forEach( function ( x ) {
+                        unreadableBefore[ x.clientId ] = true;
+                        if ( swapped ) {
+                            unreadableBefore[ '\u0000' + x.text ] = true;
+                        }
+                    } );
+                } );
+            } );
+        }
+        return runPlan( args, unreadableBefore );
+    }
+    // The blocks an applied operation changed or put on the page.
+    function blocksTouched( op, entry ) {
+        if ( entry.new_client_ids && entry.new_client_ids.length ) {
+            return entry.new_client_ids;
+        }
+        return blocksOnPageTouched( op );
+    }
+    // The blocks already on the page an operation changes (the `before` read).
+    function blocksOnPageTouched( op ) {
+        if ( op.function === 'updateBlockAttributes' || op.function === 'moveBlocksToPosition' ) {
+            return Array.isArray( op.clientIds ) ? op.clientIds : [];
+        }
+        if ( op.function === 'replaceBlocks' ) {
+            return Array.isArray( op.clientIds ) ? op.clientIds : [];
+        }
+        return op.function === 'replaceInnerBlocks' && op.rootClientId ? [ op.rootClientId ] : [];
+    }
+    // Text in those blocks that this write left unreadable on what it now sits on.
+    function unreadableAfter( ids, seen, unreadableBefore ) {
+        const u = sharedEditorUtils();
+        if ( ! u || ! u.unreadableTextOn ) {
+            return [];
+        }
+        const ctx = canvasCtx();
+        const out = [];
+        ids.forEach( function ( id ) {
+            u.unreadableTextOn( ctx.doc.querySelector( '[data-block="' + id + '"]' ), ctx.win, 50 ).forEach( function ( x ) {
+                const before = unreadableBefore && ( unreadableBefore[ x.clientId ] || unreadableBefore[ '\u0000' + x.text ] );
+                if ( ! before && ! seen[ x.clientId ] && out.length < 50 ) {
+                    seen[ x.clientId ] = true;
+                    out.push( x );
+                }
+            } );
+        } );
+        return out;
+    }
+
+    // Each className write's own classes and its blocks' current ones: an
+    // unanswered incoming class would land and then stick as design.
+    function classNamesToWrite( args ) {
+        const sel = window.wp && window.wp.data && window.wp.data.select( 'core/block-editor' );
+        const ops = args && Array.isArray( args.operations ) ? args.operations : [];
+        const out = [];
+        ops.forEach( function ( op ) {
+            if ( ! sel || ! op || op.function !== 'updateBlockAttributes' || ! op.attributes ||
+                typeof op.attributes.className !== 'string' || ! Array.isArray( op.clientIds ) ) {
+                return;
+            }
+            out.push( op.attributes.className );
+            op.clientIds.forEach( function ( id ) {
+                const a = sel.getBlockAttributes( id );
+                if ( a && typeof a.className === 'string' ) {
+                    out.push( a.className );
+                }
+            } );
+        } );
+        return out;
+    }
+    function keepDesignClasses( current, incoming, ignored ) {
+        const u = sharedEditorUtils();
+        return u && u.keepDesignClasses ? u.keepDesignClasses( current, incoming, ignored ) : reconcileClassName( current, incoming );
     }
 
     // Register once the bridge is ready (same retry pattern as get-context).
@@ -4054,6 +4940,7 @@ entry.impact = res.impact;
     if ( typeof module !== 'undefined' && module.exports ) {
         module.exports = {
             handleApplyChange,
+            keepDesignClasses,
             runPlan,
             runOp,
             normalizePlanAttrs,
@@ -4115,6 +5002,10 @@ entry.impact = res.impact;
  *   scope (optional) — a block clientId. Present → return that block's subtree;
  *   absent → the page's top-level sections (a cheap outline the brain can then
  *   expand by re-calling with a section clientId).
+ *   find (optional) — words to look for: only the blocks whose own text holds
+ *   them (in the scope, else the page), so a block named by its words is one read.
+ *   block_type (optional) — a block name: only blocks of that type, the same way
+ *   (every button on the page is one read); with find, both hold.
  *
  * Returns { success, data: { scope, postId, blocks: [row] } } where each row is
  * { clientId, blockName, text, className, path, html?, computed? } — a
@@ -4146,13 +5037,29 @@ entry.impact = res.impact;
         return s.length > max ? s.slice( 0, max ) + ' …[+' + ( s.length - max ) + ' more chars not shown]' : s;
     }
 
+    // A line break and a block-level element part words (`<p>Registered</p><p>Public</p>`
+    // is two words); an inline one does not (`<strong>4</strong><span>/5</span>` reads "4/5").
+    const WORD_BREAK = /<br\s*\/?>|<\/?(?:address|article|aside|blockquote|dd|div|dl|dt|figcaption|figure|footer|h[1-6]|header|hr|li|main|nav|ol|p|pre|section|table|tbody|td|tfoot|th|thead|tr|ul)\b[^>]*>/gi;
+
     // Plain-text of a block's own copy — the brain identifies the block by it AND,
     // for a plain (no-markup) leaf, rewrites THIS string. Full copy up to the read
     // budget so a content edit sees the whole thing, not a stub.
     function textOf( block ) {
         const a = block.attributes || {};
         const raw = a.text || a.content || a.label || a.title || '';
-        return clip( String( raw ).replace( /<[^>]*>/g, '' ).trim(), CONTENT_READ_MAX );
+        const parted = String( raw ).replace( WORD_BREAK, '\u0000' ).replace( /<[^>]*>/g, '' );
+        return clip( parted.replace( /\s*\u0000[\s\u0000]*/g, ' ' ).trim(), CONTENT_READ_MAX );
+    }
+
+    // What `find` compares: a block's words as the page shows them (entities
+    // decoded, a line break or a block-level element a space as `textOf` reads them,
+    // whitespace collapsed, the whole text, not the read-budget clip), quotes and
+    // dashes folded, so the user's typing matches.
+    function findable( s ) {
+        return normContent( String( s ).replace( WORD_BREAK, ' ' ) ).toLowerCase()
+            .replace( /[\u2018\u2019]/g, "'" )
+            .replace( /[\u201C\u201D]/g, '"' )
+            .replace( /[\u2013\u2014]/g, '-' );
     }
 
     // RICH content WITH inline markup intact — the carrier of the page's design
@@ -4163,8 +5070,7 @@ entry.impact = res.impact;
     // the content actually carries inline markup, so plain blocks stay lean.
     function htmlOf( block ) {
         const a = block.attributes || {};
-        // eslint-disable-next-line eqeqeq
-        const raw = a.content != null ? a.content : ( a.text != null ? a.text : null );
+        const raw = ( a.content !== null && a.content !== undefined ) ? a.content : ( ( a.text !== null && a.text !== undefined ) ? a.text : null );
         if ( typeof raw !== 'string' || raw.indexOf( '<' ) === -1 ) {
 return null;
 }
@@ -4196,21 +5102,8 @@ return null;
     // mounted (off-screen/virtualized) — the doctrine then falls back to
     // className. Read-only; never throws.
     function computedOf( el, win ) {
-        try {
-            if ( ! el ) {
-return null;
-}
-            const cs = win.getComputedStyle( el );
-            return {
-                fontSize: cs.fontSize,
-                color: cs.color,
-                backgroundColor: cs.backgroundColor,
-                padding: cs.padding,
-                fontWeight: cs.fontWeight,
-            };
-        } catch ( e ) {
-            return null;
-        }
+        const u = sharedEditorUtils();
+        return u && u.paintOf ? u.paintOf( el, win ) : null;
     }
 
     // Collapse whitespace + trim — for the RENDERED DOM text, which the browser
@@ -4264,8 +5157,7 @@ _decodeEl = document.implementation.createHTMLDocument( '' ).body;
 return null;
 } // leaf-only — never a container subtree
         const a = block.attributes || {};
-        // eslint-disable-next-line eqeqeq
-        const authoredRaw = a.content != null ? a.content : a.text != null ? a.text : a.label != null ? a.label : null;
+        const authoredRaw = ( a.content !== null && a.content !== undefined ) ? a.content : ( a.text !== null && a.text !== undefined ) ? a.text : ( a.label !== null && a.label !== undefined ) ? a.label : null;
         if ( authoredRaw === null || authoredRaw === '' ) {
 return null;
 }
@@ -4405,13 +5297,6 @@ return;
         if ( anchor !== '' ) {
 row.anchor = anchor;
 }
-        // Registry-declared valid attr keys (minus GBS-banned) so the model
-        // authors valid setAttributes.attrs first-try. Omitted for unregistered
-        // types — never advertise a guess.
-        const attrKeys = attrKeysOf( block.name );
-        if ( attrKeys !== null ) {
-row.attrKeys = attrKeys;
-}
         // Pinned (non-default) attr VALUES — the higher-specificity layer that
         // overrides className. Lets the model reconcile specificity before a class no-ops.
         const setAttrs = setAttrsOf( block );
@@ -4456,8 +5341,8 @@ row.rendered = rendered;
 
     // Push a row into the bounded accumulator. Returns false (caller stops) when
     // a cap is hit. Tracks an approximate serialized size so a few heavy rows
-    // (long html / many attrKeys) trip the ceiling as readily as many light ones.
-    // (The offset skip lives in flatten, BEFORE rowOf — see there.)
+    // (long html, or a new block type's attr keys) trip the ceiling as readily as
+    // many light ones. (The offset skip lives in flatten, BEFORE rowOf — see there.)
     function pushRow( state, row ) {
         if ( state.rows.length >= MAX_CONTEXT_ROWS ) {
  state.truncated = true; return false;
@@ -4468,12 +5353,25 @@ row.rendered = rendered;
 } catch ( e ) {
  sz = 200;
 }
+        // Registry-declared valid attr keys (minus GBS-banned), once per block
+        // type the rows hold, so the model authors valid attrs first-try.
+        // Unregistered types are left out — never advertise a guess.
+        const name = row.blockName;
+        const fresh = ! ( name in state.attrKeys );
+        const keys = fresh ? attrKeysOf( name ) : null;
+        if ( keys !== null ) {
+            sz += JSON.stringify( keys ).length;
+        }
         if ( state.bytes + sz > MAX_CONTEXT_BYTES && state.rows.length > 0 ) {
             state.truncated = true;
             return false;
         }
         state.rows.push( row );
         state.bytes += sz;
+        if ( fresh ) {
+            // An unregistered type is remembered as null, so it is looked up once.
+            state.attrKeys[ name ] = keys;
+        }
         return true;
     }
 
@@ -4590,7 +5488,7 @@ return window.zipwpEditorShared;
         const offsetRaw = args && args.offset !== undefined ? Number( args.offset ) : 0;
         const offset = Number.isFinite( offsetRaw ) && offsetRaw > 0 ? Math.floor( offsetRaw ) : 0;
         // Bounded accumulator (rows + running byte size + truncation flag).
-        const state = { rows: [], bytes: 0, truncated: false, toSkip: offset };
+        const state = { rows: [], bytes: 0, truncated: false, toSkip: offset, attrKeys: {} };
 
         // A stale/rotated clientId — gone after a structural edit (replace/insert
         // mint new ids), a page change, or replayed from older conversation history
@@ -4601,7 +5499,45 @@ return window.zipwpEditorShared;
         // grounding tool is the model's only map; it must always return a usable one.
         let scopeMissed = '';
         let totalRows = 0;
-        if ( scope ) {
+        // `find` returns only the blocks whose own text holds these words (the
+        // page's, or the scope's), so "every Donate button" is one small read.
+        // The needle is the user's words, not markup: a '<' stays a '<'.
+        const find = args && typeof args.find === 'string' ? findable( args.find.replace( /</g, '&lt;' ) ) : '';
+        // `block_type` keeps only blocks of that type (with `find`, both hold).
+        const blockType = args && typeof args.block_type === 'string' ? args.block_type.trim() : '';
+        if ( find || blockType ) {
+            const root = scope ? sel.getBlock( scope ) : null;
+            if ( scope && ! root ) {
+                scopeMissed = scope;
+                // The page-wide find that replaces it starts at its first match.
+                state.toSkip = 0;
+            }
+            // Same `toSkip` contract as flatten: `offset` pages a capped find.
+            const visit = function ( block, path ) {
+                const a = block.attributes || {};
+                if ( ( ! blockType || block.name === blockType ) &&
+                    ( ! find || findable( a.text || a.content || a.label || a.title || '' ).indexOf( find ) !== -1 ) ) {
+                    totalRows++;
+                    if ( state.toSkip > 0 ) {
+                        state.toSkip--;
+                    } else if ( ! state.truncated ) {
+                        pushRow( state, rowOf( block, path ) );
+                    }
+                }
+                walk( block.innerBlocks || [], path );
+            };
+            const walk = function ( list, prefix ) {
+                for ( let i = 0; i < list.length; i++ ) {
+                    visit( list[ i ], prefix === '' ? String( i ) : prefix + '.' + i );
+                }
+            };
+            if ( root ) {
+                visit( root, '' );
+            } else {
+                walk( sel.getBlocks() || [], '' );
+            }
+            scope = root ? scope : '';
+        } else if ( scope ) {
             const root = sel.getBlock( scope );
             if ( root ) {
                 totalRows = countRows( root, 0 );
@@ -4615,8 +5551,20 @@ return window.zipwpEditorShared;
                 state.toSkip = 0;
             }
         }
-        if ( ! scope ) {
-            const top = sel.getBlocks() || [];
+        if ( ! scope && ! find && ! blockType ) {
+            const blocks = sel.getBlocks() || [];
+            // A built page wraps every section in ONE root container: the bare
+            // top level is then a one-row map. List that container, then its
+            // sections, so the outline shows the page's sections.
+            const top = [];
+            for ( let b = 0; b < blocks.length; b++ ) {
+                top.push( { block: blocks[ b ], path: String( b ) } );
+            }
+            if ( blocks.length === 1 && blocks[ 0 ].innerBlocks && blocks[ 0 ].innerBlocks.length ) {
+                for ( let c = 0; c < blocks[ 0 ].innerBlocks.length; c++ ) {
+                    top.push( { block: blocks[ 0 ].innerBlocks[ c ], path: '0.' + c } );
+                }
+            }
             totalRows = top.length;
             for ( let i = 0; i < top.length; i++ ) {
                 // Outline read = top-level sections only (no recurse). Still
@@ -4635,7 +5583,7 @@ return window.zipwpEditorShared;
                     state.toSkip--;
                     continue;
                 }
-                if ( ! pushRow( state, rowOf( top[ i ], String( i ) ) ) ) {
+                if ( ! pushRow( state, rowOf( top[ i ].block, top[ i ].path ) ) ) {
 break;
 }
             }
@@ -4647,11 +5595,23 @@ break;
             scope: scope || null,
             postId: currentPostId(),
             blocks,
+            attrKeysByBlock: Object.keys( state.attrKeys ).reduce( function ( out, n ) {
+                if ( state.attrKeys[ n ] !== null ) {
+                    out[ n ] = state.attrKeys[ n ];
+                }
+                return out;
+            }, {} ),
             // How many rows this walk holds in full (row/byte caps aside), so a
             // capped read can SAY what fraction it showed and the model pages
             // with `offset` instead of re-reading the same prefix.
             totalRows,
         };
+        if ( find ) {
+            data.find = find;
+        }
+        if ( blockType ) {
+            data.block_type = blockType;
+        }
         if ( effectiveOffset > 0 ) {
             data.offset = effectiveOffset;
         }
@@ -4662,15 +5622,36 @@ break;
             data.truncated = true;
             data.note =
                 'Showing rows ' + ( effectiveOffset + 1 ) + '-' + ( effectiveOffset + blocks.length ) +
-                ' of ' + totalRows + '. Re-call with the same scope and offset: ' +
+                ' of ' + totalRows + '. Re-call with the same ' + ( find ? 'find, ' : '' ) + ( blockType ? 'block_type, ' : '' ) + 'scope and offset: ' +
                 ( effectiveOffset + blocks.length ) + ' for the next rows, or narrow scope to a child ' +
                 'container (rows with childCount/hasMore have unread children).';
         }
         // Flag a degraded read so the model KNOWS the id it asked for is gone and
         // these rows are the live outline to re-target from (not the requested
         // subtree) — turns a silent substitution into an explicit re-ground signal.
+        const u = sharedEditorUtils();
         if ( scopeMissed ) {
             data.scopeNotFound = scopeMissed;
+            const near = u && u.nearClientId ? u.nearClientId( sel, scopeMissed ) : '';
+            if ( near ) {
+                data.scopeNearest = near;
+            }
+        }
+        // A section read also says which of its text does not read on what it
+        // sits on, whatever made it so.
+        if ( scope && u && u.unreadableTextOn ) {
+            const doc = canvasDoc();
+            const unreadable = u.unreadableTextOn( doc.querySelector( '[data-block="' + scope + '"]' ), doc.defaultView || window, 50 );
+            if ( unreadable.length ) {
+                data.unreadable_text = unreadable;
+            }
+        }
+        // Learn, in the background, which of these classes are utilities, so the
+        // next className write keeps the rest without waiting (keepDesignClasses).
+        if ( u && u.learnClassTokens ) {
+            u.learnClassTokens( blocks.map( function ( b ) {
+                return b.className;
+            } ) );
         }
         return { success: true, data };
     }
@@ -5023,22 +6004,19 @@ ids.push( idm[ 1 ] );
  * editor/get-context (HTML) and editor/get-scripts (JS).
  *
  * READ (get-styles) has two scopes: 'page' (this page's payload + the SELECTED
- * block's ownership styleContext) and 'global' (the site-wide option). Pure reads.
+ * block's ownership styleContext) and 'global' (the site-wide option, too large
+ * for one reply: the header/footer parts' classes and the keys that name them,
+ * or the entries whose key holds `match`). Pure reads.
  *
- * WRITE (set-styles) is GLOBAL-scope ONLY — the header/footer / site-wide CHROME
- * WP OPTION (read via GET /global-styles/user-css, written via the shared
- * /global-styles/sitewide merge route — IMMEDIATE + site-wide, not reversible by
- * discard). The former scope:'page' WRITE (an IMMEDIATE `/global-styles/save`
- * write to this post's `spectra_blocks_pro_gs_user_css` meta) was REMOVED: it
- * persisted a per-block style edit to the DB before the user Saved (no undo) and,
- * on a SHARED gs- class body, silently restyled every section carrying it. All
- * per-block styling is now a utility className via editor/apply-change (editor
- * state, committed on Save). scope:'page' here is rejected, defensively.
+ * WRITE (set-styles) is GLOBAL scope only — the header/footer / site-wide chrome
+ * option (GET /global-styles/user-css, written via /global-styles/sitewide —
+ * immediate + site-wide, not reversible by discard). Per-block styling is a
+ * utility className via editor/apply-change (editor state, committed on Save).
  *
- * The global write does READ → MERGE only the touched buckets → WRITE (never
- * full-replace, so importer chrome + user classes survive), then RENDERs the
- * merged payload via the SSOT GenCssRenderer (REST /global-styles/render) and
- * injects it into the canvas iframe for live paint.
+ * The global write reads the option, merges the sent values down to each
+ * property (null deletes), writes it, then renders the merged payload via the
+ * SSOT GenCssRenderer (REST /global-styles/render) and injects it into the
+ * canvas iframe for live paint.
  *
  * @package
  */
@@ -5087,14 +6065,9 @@ return 1;
         return window.wp.apiFetch( opts );
     }
 
-    // GBS page-store logic (merge / iframe-inject / the read→merge→save→render→inject
-    // persist) lives in ONE place — editor/shared/editor-shared-utils.js — so this
-    // styling tool and editor/apply-change can't drift. These are thin forwarders,
-    // the same pattern as editorSelect above.
-    function mergePayload( existing, incoming ) {
-        const u = sharedEditorUtils();
-        return u && u.mergePayload ? u.mergePayload( existing, incoming ) : Object.assign( {}, existing, incoming );
-    }
+    // GBS page-store logic (iframe-inject) lives in ONE place —
+    // editor/shared/editor-shared-utils.js — so this styling tool and
+    // editor/apply-change can't drift. Thin forwarders, as editorSelect above.
     function canvasDoc() {
         const u = sharedEditorUtils();
         return u && u.canvasDoc ? u.canvasDoc() : document;
@@ -5110,6 +6083,104 @@ return 1;
         return Object.keys( payload || {} ).filter( function ( k ) {
  return k !== 'v';
 } );
+    }
+
+    function isMap( v ) {
+        return !! v && typeof v === 'object' && ! Array.isArray( v );
+    }
+
+    // A global write: the sent values merged down to each property, so a change
+    // to one property keeps every other state and property of its key. null
+    // deletes at any depth; an array replaces.
+    function mergeDeep( base, inc ) {
+        const out = Object.assign( {}, isMap( base ) ? base : {} );
+        Object.keys( inc ).forEach( function ( k ) {
+            const v = inc[ k ];
+            if ( v === null ) {
+                delete out[ k ];
+            } else if ( isMap( v ) ) {
+                out[ k ] = mergeDeep( out[ k ], v );
+            } else {
+                out[ k ] = Array.isArray( v ) ? v.slice() : v;
+            }
+        } );
+        return out;
+    }
+
+    // The part of a payload whose keys pass `test`, each bucket and each query's
+    // buckets alike; `bodies` false keeps only the keys.
+    function sliceOf( payload, test, bodies ) {
+        const out = {};
+        Object.keys( payload || {} ).forEach( function ( bucket ) {
+            const map = payload[ bucket ];
+            if ( ! isMap( map ) ) {
+                return;
+            }
+            if ( bucket === 'mediaQuery' || bucket === 'containerQuery' ) {
+                const queries = {};
+                Object.keys( map ).forEach( function ( q ) {
+                    const part = sliceOf( map[ q ], test, bodies );
+                    if ( Object.keys( part ).length ) {
+                        queries[ q ] = part;
+                    }
+                } );
+                if ( Object.keys( queries ).length ) {
+                    out[ bucket ] = queries;
+                }
+                return;
+            }
+            const keys = Object.keys( map ).filter( test );
+            if ( ! keys.length ) {
+                return;
+            }
+            if ( ! bodies ) {
+                out[ bucket ] = keys;
+                return;
+            }
+            out[ bucket ] = {};
+            keys.forEach( function ( k ) {
+                out[ bucket ][ k ] = map[ k ];
+            } );
+        } );
+        return out;
+    }
+
+    // Each header/footer template part (the FSE parts and a classic site's
+    // imported chrome alike) with the global keys that name its classes.
+    async function chromeIndex( payload ) {
+        // A site that will not list its parts still answers the global read, with no chrome.
+        const parts = await apiFetch( { path: '/wp/v2/template-parts?context=edit&per_page=100' } ).catch( function () {
+            return [];
+        } );
+        return ( Array.isArray( parts ) ? parts : [] )
+            .filter( function ( p ) {
+                return p && ( p.area === 'header' || p.area === 'footer' );
+            } )
+            .map( function ( p ) {
+                const raw = ( p.content && p.content.raw ) || '';
+                const tokens = {};
+                raw.replace( /"className":"([^"]*)"|class="([^"]*)"/g, function ( m, a, b ) {
+                    ( a || b ).split( /\s+/ ).forEach( function ( t ) {
+                        if ( t ) {
+                            tokens[ t ] = true;
+                        }
+                    } );
+                    return m;
+                } );
+                const names = Object.keys( tokens ).map( function ( t ) {
+                    return t.replace( /[.*+?^${}()|[\]\\]/g, '\\$&' );
+                } );
+                const named = names.length
+                    ? new RegExp( '(^|[^\\w-])(' + names.join( '|' ) + ')(?![\\w-])' )
+                    : null;
+                return {
+                    part: p.slug,
+                    area: p.area,
+                    keys: named ? sliceOf( payload, function ( k ) {
+                        return named.test( k );
+                    }, false ) : {},
+                };
+            } );
     }
 
     // ── STYLE CONTEXT (ownership) ──────────────────────────────────────────────
@@ -5146,6 +6217,12 @@ return 1;
         { prop: 'margin', attrs: [ 'style.spacing.margin' ] },
         { prop: 'font-size', attrs: [ 'style.typography.fontSize' ] },
         { prop: 'font-weight', attrs: [ 'style.typography.fontWeight' ] },
+        { prop: 'font-style', attrs: [ 'style.typography.fontStyle' ] },
+        { prop: 'font-family', attrs: [ 'fontFamily', 'style.typography.fontFamily' ] },
+        { prop: 'line-height', attrs: [ 'style.typography.lineHeight' ] },
+        { prop: 'letter-spacing', attrs: [ 'style.typography.letterSpacing' ] },
+        { prop: 'text-transform', attrs: [ 'style.typography.textTransform' ] },
+        { prop: 'text-decoration-line', attrs: [ 'style.typography.textDecoration' ] },
         { prop: 'text-align', attrs: [ 'align' ] },
         { prop: 'max-width', attrs: [ 'maxWidth' ] },
         // Border / shadow / motion — className-utility-owned (the visual block
@@ -5222,6 +6299,27 @@ return null;
 }
     }
 
+    // A selector list split on its top-level commas: `:is(section, .x)` is one part.
+    function selectorParts( list ) {
+        const parts = [];
+        let depth = 0;
+        let start = 0;
+        const s = String( list );
+        for ( let i = 0; i < s.length; i++ ) {
+            const c = s[ i ];
+            if ( c === '(' || c === '[' ) {
+                depth++;
+            } else if ( c === ')' || c === ']' ) {
+                depth--;
+            } else if ( c === ',' && depth === 0 ) {
+                parts.push( s.slice( start, i ) );
+                start = i + 1;
+            }
+        }
+        parts.push( s.slice( start ) );
+        return parts;
+    }
+
     // Approximate CSS specificity [ids, classes/attrs/pseudo-classes, types] for a
     // single (comma-free) selector. Our selectors are single classes (`.gs-x`,
     // `.text-primary-600`) → [0,1,0]; the ties they create are broken by SOURCE
@@ -5293,7 +6391,7 @@ return null;
 }
                     const important = r.style.getPropertyPriority( key ) === 'important';
                     let best = null;
-                    String( r.selectorText ).split( ',' ).forEach( function ( part ) {
+                    selectorParts( r.selectorText ).forEach( function ( part ) {
                         const p = part.trim();
                         if ( ! p ) {
  return;
@@ -5566,9 +6664,20 @@ return;
  usageByToken[ t ] = classUsage( t );
 } );
                     const ctx = buildStyleContext( blk, pp, usageByToken );
+                    // The block's owners are the answer; the whole page payload
+                    // (every gs- class, often over the 256 KB reply cap) is not.
+                    delete out.payload;
+                    delete out.buckets;
                     if ( ctx ) {
-out.styleContext = ctx;
-}
+                        out.styleContext = ctx;
+                    } else {
+                        out.blockNotFound = clientId;
+                        const u = sharedEditorUtils();
+                        const near = u && u.nearClientId ? u.nearClientId( blockEditorSelect(), clientId ) : '';
+                        if ( near ) {
+                            out.blockNearest = near;
+                        }
+                    }
                 }
                 return { success: true, data: out };
             } catch ( e ) {
@@ -5578,28 +6687,25 @@ out.styleContext = ctx;
         try {
             const res = await apiFetch( { path: NS + '/user-css' } );
             const gp = ( res && res.payload && typeof res.payload === 'object' ) ? res.payload : {};
-            return { success: true, data: { scope: 'global', buckets: bucketsOf( gp ), payload: gp } };
+            const match = args && typeof args.match === 'string' ? args.match : '';
+            if ( match ) {
+                return { success: true, data: { scope: 'global', match, payload: sliceOf( gp, function ( k ) {
+                    return k.indexOf( match ) !== -1;
+                }, true ) } };
+            }
+            return { success: true, data: { scope: 'global', buckets: bucketsOf( gp ), chrome: await chromeIndex( gp ) } };
         } catch ( e ) {
             return { success: false, error: 'global_read_failed: ' + String( e && e.message ? e.message : e ) };
         }
     }
 
     // ── set-styles ───────────────────────────────────────────────────────────
-    // GLOBAL (chrome) scope ONLY. The former scope:'page' write — an IMMEDIATE,
-    // irreversible REST write to this post's `spectra_blocks_pro_gs_user_css` meta
-    // — was REMOVED: it persisted a per-block style edit to the DB even if the user
-    // never Saved (no undo), and editing a SHARED gs- class body silently restyled
-    // every section carrying it. All per-block styling now goes through
-    // editor/apply-change utility classNames (editor state, committed on Save). This
-    // handler still rejects scope:'page' defensively so a stale/forked brain bundle
-    // can never resurrect the silent DB write.
+    // GLOBAL (chrome) scope only: per-block styling is an apply-change utility
+    // className (editor state, committed on Save).
     // `signal` aborts past the bridge's reply budget: no write starts after it.
     async function handleSetStyles( args, signal ) {
         const scope = args && args.scope === 'global' ? 'global' : null;
         const incoming = args && args.payload;
-        if ( args && args.scope === 'page' ) {
-            return { success: false, error: 'unsupported_scope: per-page style writes were removed (they wrote the DB before Save and restyled shared classes). Change per-block styling with a utility className via apply_change instead. set_styles is header/footer chrome (scope:"global") only.' };
-        }
         if ( scope === null ) {
             return { success: false, error: 'invalid_input: scope must be "global" (per-block styling uses apply_change utilities)' };
         }
@@ -5625,7 +6731,8 @@ out.styleContext = ctx;
         if ( cancelled() ) {
             return { success: false, error: 'cancelled_over_budget: nothing was written' };
         }
-        const mergedGlobal = mergePayload( existingGlobal, incoming );
+        const mergedGlobal = mergeDeep( existingGlobal, incoming );
+        mergedGlobal.v = '1';
         try {
             // /sitewide replaces non-class buckets wholesale → send the FULL merged
             // payload so the write equals the merged state (chrome/user classes kept).
@@ -5673,7 +6780,7 @@ out.styleContext = ctx;
         module.exports = {
             handleGetStyles,
             handleSetStyles,
-            mergePayload,
+            mergeDeep,
             // Ownership resolver (per-property effective/owner/availableSources).
             // Exported PURE so a unit test locks the join, not a reimplementation.
             buildStyleContext,
@@ -8039,6 +9146,10 @@ break;
                 if ( heading ) {
 row.heading_excerpt = heading;
 }
+                // The section's anchor names what it is (`faq`, `pricing`, `cta`).
+                if ( block.attributes && typeof block.attributes.anchor === 'string' && block.attributes.anchor ) {
+                    row.anchor = block.attributes.anchor;
+                }
 
                 return row;
             } );

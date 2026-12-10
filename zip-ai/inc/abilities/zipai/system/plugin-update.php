@@ -56,7 +56,7 @@ class PluginUpdate extends Abstract_Ability {
 	public function configure() {
 		$this->id          = 'zipai/update-plugin';
 		$this->label       = 'Update Plugin';
-		$this->description = 'Update one or more plugins from WordPress.org. Pass `slugs: [..]` for specific plugins or `all: true` to update every plugin with an available update. '
+		$this->description = 'Update one or more plugins from WordPress.org. Pass `slug` for one plugin, `slugs: [..]` for several, or `all: true` to update every plugin with an available update. '
 			. 'Runs in-process under the App-Password user\'s identity via `Plugin_Upgrader::bulk_upgrade()`. '
 			. 'Requires `update_plugins` capability (network-admin / super_admin on multisite). '
 			. 'Synchronous: response carries the actual per-plugin from→to version transitions. '
@@ -96,9 +96,14 @@ class PluginUpdate extends Abstract_Ability {
 					'minItems'    => 1,
 					'description' => 'Specific plugins to update. Bare slug ("contact-form-7") or WP REST plugin id "folder/file" (`.php` optional). Mutually exclusive with `all`.',
 				),
+				'slug'  => array(
+					'type'        => 'string',
+					'pattern'     => '^[a-z0-9][a-z0-9-]*(?:/[a-z0-9._-]+(?:\.php)?)?$',
+					'description' => 'One plugin to update, the same as `slugs: [slug]`. Mutually exclusive with `all`.',
+				),
 				'all'   => array(
 					'type'        => 'boolean',
-					'description' => 'When true, update every plugin with an available update. Mutually exclusive with `slugs`.',
+					'description' => 'When true, update every plugin with an available update. Mutually exclusive with `slug` / `slugs`.',
 				),
 			),
 		);
@@ -123,22 +128,24 @@ class PluginUpdate extends Abstract_Ability {
 			return Response::error( 'On multisite, plugin updates require super_admin (network-admin). The connected user lacks that role.' );
 		}
 
-		// Discriminate input shape — exactly one of `slugs` / `all` must be set.
+		// Discriminate input shape — exactly one of `slug`/`slugs` or `all` must be set.
 		$update_all     = isset( $args['all'] ) && true === $args['all'];
 		$explicit_slugs = array();
-		if ( isset( $args['slugs'] ) && is_array( $args['slugs'] ) ) {
-			foreach ( $args['slugs'] as $s ) {
-				if ( is_string( $s ) && '' !== trim( $s ) ) {
-					$explicit_slugs[] = trim( $s );
-				}
+		$requested      = isset( $args['slugs'] ) && is_array( $args['slugs'] ) ? $args['slugs'] : array();
+		if ( isset( $args['slug'] ) ) {
+			$requested[] = $args['slug'];
+		}
+		foreach ( $requested as $s ) {
+			if ( is_string( $s ) && '' !== trim( $s ) ) {
+				$explicit_slugs[] = trim( $s );
 			}
 		}
 
 		if ( $update_all && ! empty( $explicit_slugs ) ) {
-			return Response::error( 'Pass either `slugs` (specific plugins) or `all: true` — not both.' );
+			return Response::error( 'Pass either `slug`/`slugs` (specific plugins) or `all: true` — not both.' );
 		}
 		if ( ! $update_all && empty( $explicit_slugs ) ) {
-			return Response::error( 'Pass either `slugs` (array of plugin slugs) or `all: true`.' );
+			return Response::error( 'Pass either `slug` (one plugin), `slugs` (array of plugin slugs) or `all: true`.' );
 		}
 
 		// Load WP-Admin upgrader stack — not auto-loaded in REST context.

@@ -201,8 +201,7 @@ console.warn( '[ZIP AI:apply-change] dropped banned visual attr "%s" — styling
     }
     function assertSafeContent( name, attributes ) {
         const html = attributes && attributes.content;
-        // eslint-disable-next-line eqeqeq
-        if ( name === 'core/html' && html != null && html !== '' && ! isIframeEmbed( String( html ) ) ) {
+        if ( name === 'core/html' && ( html !== null && html !== undefined ) && html !== '' && ! isIframeEmbed( String( html ) ) ) {
             throw new Error( 'unsafe_content: core/html is not allowed. Build the content from registered blocks.' );
         }
         if ( unsafeValue( attributes, 0, name === 'core/html' ) ) {
@@ -263,8 +262,10 @@ return window.zipwpEditorShared;
     function liveness( sel, id ) {
         const block = sel.getBlock( id );
         if ( ! block ) {
-throw new Error( 'stale_client_id:' + id );
-}
+            const u = sharedEditorUtils();
+            const near = u && u.nearClientId ? u.nearClientId( sel, id ) : '';
+            throw new Error( 'stale_client_id:' + id + ( near ? ':' + near : '' ) );
+        }
         return block;
     }
 
@@ -291,23 +292,27 @@ return;
         const can = kind === 'remove' ? sel.canRemoveBlock
             : kind === 'move' ? sel.canMoveBlock
                 : sel.canEditBlock;
-        if ( typeof can === 'function' && can.call( sel, id ) === false ) {
-            throw new Error( 'locked_block:' + id );
-        }
-        if ( ! isAiEditable( sel, id, structural ) ) {
-            throw new Error( 'locked_block:' + id );
+        // The editing mode or shared content first: under it canRemove/canMove
+        // are false too, and 'locked' would send the user to an unlock that
+        // does not exist.
+        const cause = aiLockCause( sel, id, structural ) ||
+            ( typeof can === 'function' && can.call( sel, id ) === false ? 'locked' : '' );
+        if ( cause ) {
+            throw new Error( 'locked_block:' + id + ':' + cause );
         }
     }
 
     // Shared-content / editing-mode guard (editor-shared-utils, also read by
     // set-scripts and Quick Edit). Missing module → allow, like the lock guards.
-    function isAiEditable( sel, id, structural ) {
+    // The error's last part says why (`locked_block:<id>:<cause>`), so the brain
+    // can tell the user exactly what stops the change.
+    function aiLockCause( sel, id, structural ) {
         const u = sharedEditorUtils();
-        return u && u.isAiEditable ? u.isAiEditable( sel, id, structural ) : true;
+        return u && u.aiLockCause ? u.aiLockCause( sel, id, structural ) : '';
     }
-    function isAiInsertableRoot( sel, root ) {
+    function insertLockCause( sel, root ) {
         const u = sharedEditorUtils();
-        return u && u.isAiInsertableRoot ? u.isAiInsertableRoot( sel, root ) : true;
+        return u && u.insertLockCause ? u.insertLockCause( sel, root ) : '';
     }
 
     // Insert-time lock guard (GBR-2): insertBlocks / duplicateBlocks ADD a block to
@@ -318,10 +323,10 @@ return;
     // the brain surfaces it instead of relying on the dispatch to reject. Degrades
     // to ALLOW when the selector is absent (older Gutenberg) — never a false block.
     function assertInsertable( sel, root ) {
-        // eslint-disable-next-line eqeqeq
-        const lock = typeof sel.getTemplateLock === 'function' ? sel.getTemplateLock( root == null ? '' : root ) : false;
-        if ( lock === 'all' || lock === 'insert' || lock === 'contentOnly' || ! isAiInsertableRoot( sel, root ) ) {
-            throw new Error( 'locked_block:' + ( root || 'root' ) );
+        const lock = typeof sel.getTemplateLock === 'function' ? sel.getTemplateLock( ( root === null || root === undefined ) ? '' : root ) : false;
+        const cause = lock === 'all' || lock === 'insert' || lock === 'contentOnly' ? 'locked' : insertLockCause( sel, root );
+        if ( cause ) {
+            throw new Error( 'locked_block:' + ( root || 'root' ) + ':' + cause );
         }
     }
 
@@ -362,8 +367,7 @@ return;
         if ( typeof sel.canInsertBlockType !== 'function' ) {
 return;
 }
-        // eslint-disable-next-line eqeqeq
-        const target = root == null ? undefined : root;
+        const target = ( root === null || root === undefined ) ? undefined : root;
         for ( let i = 0; i < blocks.length; i++ ) {
             const name = blocks[ i ] && blocks[ i ].name;
             if ( ! name || sel.canInsertBlockType( name, target ) ) {
@@ -389,10 +393,10 @@ continue;
     // PERMITS moving existing children, so only 'all' blocks a move-in here.
     // Same degrade-to-ALLOW posture as assertInsertable.
     function assertMoveDestination( sel, root ) {
-        // eslint-disable-next-line eqeqeq
-        const lock = typeof sel.getTemplateLock === 'function' ? sel.getTemplateLock( root == null ? '' : root ) : false;
-        if ( lock === 'all' || lock === 'contentOnly' || ! isAiInsertableRoot( sel, root ) ) {
-            throw new Error( 'locked_block:' + ( root || 'root' ) );
+        const lock = typeof sel.getTemplateLock === 'function' ? sel.getTemplateLock( ( root === null || root === undefined ) ? '' : root ) : false;
+        const cause = lock === 'all' || lock === 'contentOnly' ? 'locked' : insertLockCause( sel, root );
+        if ( cause ) {
+            throw new Error( 'locked_block:' + ( root || 'root' ) + ':' + cause );
         }
     }
 
@@ -437,8 +441,7 @@ ids = ids.concat( op.clientIds );
 ids = ids.concat( op.order );
 }
         [ 'rootClientId', 'toRootClientId', 'before', 'after', 'clientId' ].forEach( function ( k ) {
-            // eslint-disable-next-line eqeqeq
-            if ( op[ k ] != null ) {
+            if ( op[ k ] !== null && op[ k ] !== undefined ) {
 ids.push( op[ k ] );
 }
         } );
@@ -472,8 +475,7 @@ return undefined;
             return resolveAnchor( sel, anchor.id, anchor.position ).parent;
         }
         if ( op.function === 'insertBlocks' ) {
-// eslint-disable-next-line eqeqeq
-return op.rootClientId == null ? '' : op.rootClientId;
+return ( op.rootClientId === null || op.rootClientId === undefined ) ? '' : op.rootClientId;
 }
         if ( op.function === 'moveBlocksToPosition' ) {
             // Mirrors runOp's destination resolution EXACTLY — the invariant this
@@ -644,6 +646,11 @@ return { valid, unknown };
 return a;
 }
         const targets = richTextAttrsOf( name );
+        // A block with no rich-text attr: leave the alias for the registry check,
+        // which reports it in unknown_attrs instead of losing the words silently.
+        if ( targets.length === 0 ) {
+            return a;
+        }
         // Route to ONE attr, never every rich-text attr the block declares. A block
         // with two (core/quote and core/pullquote both declare `value` AND `citation`
         // as source:html) got the SAME body copied into both, so "rewrite this quote"
@@ -752,8 +759,9 @@ s += ' ' + String( v );
                     'content_flatten:' + block.name + ':' + key +
                     '. This block\'s content carries inline formatting that a plain-text value would DROP' +
                     ' (the design pattern: styled spans / emphasis). Re-read the block with editor__get_context' +
-                    ' and rewrite its `html` (the rich value) with your new words INSIDE the same inline structure,' +
-                    ' not a flat string.',
+                    ' and rewrite its `html` (the rich value) with each tag around the new words that play the same part' +
+                    ' (the accent word keeps its emphasis, never the whole line), not a flat string. Only if the user\'s' +
+                    ' latest message asks to remove this formatting, resend the plain value with `dropFormatting: true` on the op.',
                 );
             }
         } );
@@ -838,6 +846,21 @@ continue;
         return out;
     }
 
+    // An attribute value as the page holds it: rich text as its HTML.
+    function attrJson( v ) {
+        return JSON.stringify( v, function ( _k, x ) {
+            return x && typeof x.toHTMLString === 'function' ? x.toHTMLString() : x;
+        } );
+    }
+
+    // Two classNames holding the same classes, in any order.
+    function sameTokens( a, b ) {
+        const split = function ( s ) {
+            return String( s || '' ).trim().split( /\s+/ ).filter( Boolean ).sort().join( ' ' );
+        };
+        return split( a ) === split( b );
+    }
+
     // INVARIANT — gs-* identity is immutable on a className write. updateBlockAttributes
     // replaces className wholesale, so an incoming string keeps the block's CURRENT gs-*
     // tokens verbatim and contributes only its NON-gs (utility) tokens; foreign gs-* are
@@ -848,8 +871,7 @@ continue;
  return t.indexOf( 'gs-' ) === 0;
 };
         const toTokens = function ( s ) {
-            // eslint-disable-next-line eqeqeq
-            return String( s == null ? '' : s ).trim().split( /\s+/ ).filter( Boolean );
+            return String( ( s === null || s === undefined ) ? '' : s ).trim().split( /\s+/ ).filter( Boolean );
         };
         const curGs = toTokens( currentClassName ).filter( isGs );
         const incUtil = toTokens( incomingClassName ).filter( function ( t ) {
@@ -895,8 +917,7 @@ return false;
         // getBlockOrder + per-id name probe is O(siblings); getBlocks(root)
         // materialized the ENTIRE destination tree (114-section pages) just to
         // take the first same-name sibling.
-        // eslint-disable-next-line eqeqeq
-        const order = sel.getBlockOrder( root == null || root === '' ? undefined : root ) || [];
+        const order = sel.getBlockOrder( ( root === null || root === undefined ) || root === '' ? undefined : root ) || [];
         blocks.forEach( function ( b ) {
             const matchId = order.find( function ( id ) {
                 return sel.getBlockName( id ) === b.name;
@@ -1119,12 +1140,10 @@ ed.unlockPostSaving( TYPEWRITER_SAVE_LOCK );
             if ( Array.isArray( op.clientIds ) ) {
 ids = ids.concat( op.clientIds );
 }
-            // eslint-disable-next-line eqeqeq
-            if ( op.rootClientId != null ) {
+            if ( op.rootClientId !== null && op.rootClientId !== undefined ) {
 ids.push( op.rootClientId );
 }
-            // eslint-disable-next-line eqeqeq
-            if ( op.clientId != null ) {
+            if ( op.clientId !== null && op.clientId !== undefined ) {
 ids.push( op.clientId );
 }
         }
@@ -1155,8 +1174,7 @@ return k;
     function liveAttrText( sel, id, attr ) {
         const b = sel.getBlock( id );
         const v = b && b.attributes ? b.attributes[ attr ] : undefined;
-        // eslint-disable-next-line eqeqeq
-        return v && typeof v.toHTMLString === 'function' ? v.toHTMLString() : String( v == null ? '' : v );
+        return v && typeof v.toHTMLString === 'function' ? v.toHTMLString() : String( ( v === null || v === undefined ) ? '' : v );
     }
     // Compared with what the store HOLDS after the stream's last write, not the
     // raw text it sent: the store may normalize a partial (an unclosed <strong>).
@@ -1267,8 +1285,7 @@ typing = true;
         if ( typewriterDisabled() ) {
 return;
 }
-        // eslint-disable-next-line eqeqeq
-        const tokens = String( target != null ? target : '' ).split( /(\s+)/ );
+        const tokens = String( ( target !== null && target !== undefined ) ? target : '' ).split( /(\s+)/ );
         if ( tokens.length <= 2 ) {
 return;
 }
@@ -1532,6 +1549,39 @@ return [];
 
     // The phantom animation names actually resolved on a block (its computed
     // animation-name minus any that have keyframes). '' / unreadable node → [].
+    // A live-CSS wait cut off by its cap, or whose CSS failed to load, resolves to this.
+    const CAPPED = 'capped';
+    // A written block's classes and, once its CSS has landed, what it renders.
+    function afterOf( clientId, paintSettled, written ) {
+        const a = window.wp.data.select( 'core/block-editor' ).getBlockAttributes( clientId );
+        const out = { clientId, className: a && typeof a.className === 'string' ? a.className : '' };
+        // Its words (a RichText value prints as its HTML).
+        const words = a ? String( a.text !== undefined ? a.text : a.content || '' ).replace( /<[^>]+>/g, '' ) : '';
+        if ( words ) {
+            out.text = words.slice( 0, 160 );
+        }
+        // Every other attribute the write set, as the block now holds it (a link
+        // shows nowhere in the classes, words or paint).
+        ( written || [] ).forEach( function ( k ) {
+            if ( a && a[ k ] !== undefined && [ 'className', 'text', 'content' ].indexOf( k ) === -1 ) {
+                out.attrs = out.attrs || {};
+                out.attrs[ k ] = typeof a[ k ] === 'string' ? a[ k ].slice( 0, 160 ) : a[ k ];
+            }
+        } );
+        // Unpainted styling reads as the old look: the entry says paint_pending.
+        if ( ! paintSettled ) {
+            return out;
+        }
+        const ctx = canvasCtx();
+        const u = sharedEditorUtils();
+        const el = ctx.doc.querySelector( '[data-block="' + clientId + '"]' );
+        const paint = u && u.paintOf ? u.paintOf( el, ctx.win ) : null;
+        if ( paint ) {
+            out.computed = paint;
+        }
+        return out;
+    }
+
     function phantomAnimationsOnBlock( clientId ) {
         const ctx = canvasCtx();
         const el = ctx.doc.querySelector( '[data-block="' + clientId + '"]' );
@@ -1565,8 +1615,10 @@ return [];
     // canvas BEFORE the settle/no-op check reads computed styles, so the live
     // preview and the verification both converge to saved-page truth instantly.
     // Session-deduped per token; network-tolerant (the rpc reply must never
-    // hang on this — hard 1500ms cap, failure = canvas converges on save).
-    const _liveJitRequested = {}; // token → 1 (session-scoped request dedupe)
+    // hang on this — hard 4000ms cap, well inside the brain's 20s wait; the reply
+    // reports paint only once this CSS lands; failure = canvas converges on save).
+    // token → its fetch while in flight, then 1 (session-scoped request dedupe).
+    const _liveJitRequested = {};
     function collectPlanClassNames( ops ) {
         const out = [];
         function fromBlocks( blocks ) {
@@ -1605,61 +1657,98 @@ out.push( op.attributes.className );
             // md:/lg: variant unless the variant arrives at the SAME server
             // parity alongside it. Server output is the SSOT cascade — inject
             // it wholesale.
+            const apiFetch = window.wp && window.wp.apiFetch;
+            if ( ! apiFetch ) {
+                return Promise.resolve();
+            }
             const missing = [];
+            // A token an earlier call asked for whose answer has not landed:
+            // this reply waits on that same fetch.
+            const waits = [];
             for ( let c = 0; c < classNames.length; c++ ) {
                 const toks = String( classNames[ c ] ).trim().split( /\s+/ );
                 for ( let t = 0; t < toks.length; t++ ) {
                     const tok = toks[ t ];
-                    if ( ! tok || tok.indexOf( 'gs-' ) === 0 || _liveJitRequested[ tok ] ) {
+                    if ( ! tok || tok.indexOf( 'gs-' ) === 0 || missing.indexOf( tok ) !== -1 ) {
 continue;
 }
-                    _liveJitRequested[ tok ] = 1;
+                    if ( _liveJitRequested[ tok ] ) {
+                        if ( _liveJitRequested[ tok ] !== 1 && waits.indexOf( _liveJitRequested[ tok ] ) === -1 ) {
+                            waits.push( _liveJitRequested[ tok ] );
+                        }
+                        continue;
+                    }
                     missing.push( tok );
                 }
             }
-            if ( ! missing.length ) {
-return Promise.resolve();
-}
-            const apiFetch = window.wp && window.wp.apiFetch;
-            if ( ! apiFetch ) {
-return Promise.resolve();
-}
-            const fetchP = apiFetch( {
-                path: '/spectra-blocks/v1/global-styles/jit-compile',
-                method: 'POST',
-                data: { class_strings: [ missing.join( ' ' ) ] },
-            } ).then( function ( res ) {
-                const css = res && typeof res.css === 'string' ? res.css : '';
-                if ( ! css ) {
-return;
-}
-                let styleEl = ctx.doc.getElementById( 'zipwp-gbs-live-jit' );
-                if ( ! styleEl ) {
-                    styleEl = ctx.doc.createElement( 'style' );
-                    styleEl.id = 'zipwp-gbs-live-jit';
-                    ( ctx.doc.head || ctx.doc.documentElement ).appendChild( styleEl );
-                }
-                styleEl.textContent = ( styleEl.textContent || '' ) + '\n' + css;
-            } ).catch( function () {
-                // Un-mark on FAILURE so a later plan retries. Marking at collection
-                // time is what dedupes a burst inside one plan, but keeping the mark
-                // after a failed request meant one transient REST error (or a site
-                // whose spectra-blocks predates the jit-compile route, where EVERY
-                // request 404s) left those tokens uncompiled for the whole editor
-                // session. Two user-visible consequences, not one: the section renders
-                // unstyled until save+reload, AND classNameHasLiveUtility then reads a
-                // correctly-applied className as a no-op — so the paint check reports a
-                // false no-op and the brain nudges the model to "fix" working styling.
-                // Not un-marked on the 1500ms cap: that request is still in flight and
-                // will inject when it lands, so a retry there would just duplicate it.
-                for ( let m = 0; m < missing.length; m++ ) {
-                    delete _liveJitRequested[ missing[ m ] ];
-                }
-            } );
+            // One token an entry, at most 500 entries a request: the route cuts an
+            // entry at 500 characters and reads only the first 500 entries.
+            for ( let k = 0; k < missing.length; k += 500 ) {
+                const chunk = missing.slice( k, k + 500 );
+                const fetchP = Promise.resolve( apiFetch( {
+                    path: '/spectra-blocks/v1/global-styles/jit-compile',
+                    method: 'POST',
+                    data: { class_strings: chunk },
+                } ) ).then( function ( res ) {
+                    const answered = res && typeof res.css === 'string';
+                    const css = answered ? res.css : '';
+                    const u = sharedEditorUtils();
+                    if ( u && u.learnFromCss && answered ) {
+                        u.learnFromCss( chunk, css );
+                    }
+                    if ( css ) {
+                        let styleEl = ctx.doc.getElementById( 'zipwp-gbs-live-jit' );
+                        if ( ! styleEl ) {
+                            styleEl = ctx.doc.createElement( 'style' );
+                            styleEl.id = 'zipwp-gbs-live-jit';
+                            ( ctx.doc.head || ctx.doc.documentElement ).appendChild( styleEl );
+                        }
+                        styleEl.textContent = ( styleEl.textContent || '' ) + '\n' + css;
+                    }
+                    chunk.forEach( function ( tok ) {
+                        _liveJitRequested[ tok ] = 1;
+                    } );
+                    return answered ? undefined : CAPPED;
+                } ).catch( function () {
+                    // Un-mark on FAILURE so a later plan retries. Marking at collection
+                    // time is what dedupes a burst inside one plan, but keeping the mark
+                    // after a failed request meant one transient REST error (or a site
+                    // whose spectra-blocks predates the jit-compile route, where EVERY
+                    // request 404s) left those tokens uncompiled for the whole editor
+                    // session. Two user-visible consequences, not one: the section renders
+                    // unstyled until save+reload, AND classNameHasLiveUtility then reads a
+                    // correctly-applied className as a no-op — so the paint check reports a
+                    // false no-op and the brain nudges the model to "fix" working styling.
+                    // Not un-marked on the cap: that request is still in flight and
+                    // will inject when it lands, so a retry there would just duplicate it.
+                    chunk.forEach( function ( tok ) {
+                        delete _liveJitRequested[ tok ];
+                    } );
+                    return CAPPED;
+                } );
+                chunk.forEach( function ( tok ) {
+                    _liveJitRequested[ tok ] = fetchP;
+                } );
+                waits.push( fetchP );
+            }
+            if ( ! waits.length ) {
+                return Promise.resolve();
+            }
             const capP = new Promise( function ( resolve ) {
-                setTimeout( resolve, 1500 );
+                setTimeout( function () {
+                    // A fetch that never settles must not hold every later write
+                    // that uses these tokens: past the cap they read as requested.
+                    missing.forEach( function ( tok ) {
+                        if ( typeof _liveJitRequested[ tok ] === 'object' ) {
+                            _liveJitRequested[ tok ] = 1;
+                        }
+                    } );
+                    resolve( CAPPED );
+                }, 4000 );
             } );
-            return Promise.race( [ fetchP, capP ] );
+            return Promise.race( [ Promise.all( waits ).then( function ( r ) {
+                return r.indexOf( CAPPED ) === -1 ? undefined : CAPPED;
+            } ), capP ] );
         } catch ( e ) {
             return Promise.resolve();
         }
@@ -1688,6 +1777,7 @@ return;
             const persistP = u.queueSectionGbsForSave( apiFetch, styles, postId ).catch( function ( e ) {
                 // eslint-disable-next-line no-console -- developer signal; the section still inserts + persists on Save
                 console.warn( '[ZIP AI:apply-change] section GBS preview failed — section may render unstyled until Save', e );
+                return CAPPED;
             } );
             // The preview render folds into the reply-blocking liveCssReady below. A
             // REST *rejection* is caught above, but a stalled/hung socket never
@@ -1696,7 +1786,9 @@ return;
             // tuning avoids). Cap it the same way ensureLiveUtilityCss caps its fetch
             // so the reply always fires; the paint still converges on Save.
             const capP = new Promise( function ( resolve ) {
-                setTimeout( resolve, 1500 );
+                setTimeout( function () {
+                    resolve( CAPPED );
+                }, 1500 );
             } );
             return Promise.race( [ persistP, capP ] );
         } catch ( e ) {
@@ -1988,7 +2080,8 @@ Array.prototype.push.apply( sink, parts.unknown );
     // Move targets grouped by source root (multi-parent safe; preserves input order
     // at the destination by advancing insertAt per group). Shared shape with the
     // 5-kind move case. `toRoot` may be KEEP_CURRENT_PARENT, in which case each
-    // group moves within its own parent.
+    // group moves within its own parent. `insertAt` may be a function of the
+    // group and the last block landed before it, read as each group lands.
     function moveTargetsGrouped( sel, dis, targets, toRoot, insertAt ) {
         const groups = {};
         const groupOrder = [];
@@ -2001,6 +2094,7 @@ Array.prototype.push.apply( sink, parts.unknown );
             groups[ fromRoot ].push( id );
         } );
         let moveIdx = 0;
+        let prevLast = null;
         groupOrder.forEach( function ( fromRoot ) {
             if ( moveIdx > 0 && typeof dis.__unstableMarkNextChangeAsNotPersistent === 'function' ) {
                 dis.__unstableMarkNextChangeAsNotPersistent();
@@ -2008,6 +2102,11 @@ Array.prototype.push.apply( sink, parts.unknown );
             moveIdx++;
             const grp = groups[ fromRoot ];
             const dest = toRoot === KEEP_CURRENT_PARENT ? fromRoot : toRoot;
+            if ( typeof insertAt === 'function' ) {
+                dis.moveBlocksToPosition( grp, fromRoot, dest, insertAt( grp, prevLast ) );
+                prevLast = grp[ grp.length - 1 ];
+                return;
+            }
             dis.moveBlocksToPosition( grp, fromRoot, dest, insertAt );
             // Advance ONLY when every group lands in the same container. The
             // accumulator exists to preserve input order at a SHARED destination;
@@ -2087,8 +2186,7 @@ Array.prototype.push.apply( sink, parts.unknown );
         // Block-safety pre-check for mutating ops (locked / synced / template).
         const mutKind = MUTATION_KIND[ op.function ];
         if ( mutKind ) {
-            // eslint-disable-next-line eqeqeq
-            const mutTargets = op.clientIds || ( op.rootClientId != null ? [ op.rootClientId ] : [] );
+            const mutTargets = op.clientIds || ( ( op.rootClientId !== null && op.rootClientId !== undefined ) ? [ op.rootClientId ] : [] );
             mutTargets.forEach( function ( id ) {
  assertMutable( sel, id, mutKind, op.function !== 'updateBlockAttributes' );
 } );
@@ -2101,6 +2199,7 @@ Array.prototype.push.apply( sink, parts.unknown );
 } );
                 const sinkU = [];
                 const iconSinkU = [];
+                const designSink = [];
                 // Normalize + fail-closed pre-checks for ALL targets BEFORE any
                 // dispatch, so a rejected write (e.g. a content flatten) fails the
                 // whole op with NO partial apply — the model gets a clean typed
@@ -2110,17 +2209,32 @@ Array.prototype.push.apply( sink, parts.unknown );
                     assertSafeContent( blk.name, op.attributes );
                     const norm = normalizePlanAttrs( blk.name, op.attributes, sinkU, blk.attributes, iconSinkU );
                     // FAIL CLOSED — a plain-text content write must not silently
-                    // strip the block's inline formatting (the "make it 4/5" defect).
-                    assertNoContentFlatten( blk, norm );
-                    // gs-* identity is immutable on a className write (anti-clobber):
-                    // keep the block's own gs- tokens, apply only the model's utilities.
+                    // strip the block's inline formatting (the "make it 4/5" defect),
+                    // unless the op says the user asked to drop it.
+                    if ( op.dropFormatting !== true ) {
+                        assertNoContentFlatten( blk, norm );
+                    }
+                    // A className write keeps the block's design (gs- identity,
+                    // library classes, converter markers) and replaces only utilities.
                     if ( typeof norm.className === 'string' ) {
-                        norm.className = reconcileClassName(
+                        norm.className = keepDesignClasses(
                             blk.attributes && blk.attributes.className,
                             norm.className,
+                            designSink,
                         );
                     }
                     return { id, blk, norm };
+                } );
+                // A write that leaves every attribute it names as it was changed nothing.
+                const noop = planned.length > 0 && planned.every( function ( p ) {
+                    const before = p.blk.attributes || {};
+                    const after = deepMerge( before, p.norm );
+                    return Object.keys( p.norm ).every( function ( k ) {
+                        // keepDesignClasses reorders tokens: the same set paints the same.
+                        return k === 'className'
+                            ? sameTokens( after[ k ], before[ k ] )
+                            : attrJson( after[ k ] ) === attrJson( before[ k ] );
+                    } );
                 } );
                 // Apply the final attrs (persistent). The typewriter flourish is
                 // added uniformly afterwards by the runPlan before/after text diff
@@ -2136,8 +2250,12 @@ markNonPersistent( dis );
                     dis.updateBlockAttributes( p.id, deepMerge( p.blk.attributes || {}, p.norm ) );
                 } );
                 return {
+                    noop: noop || undefined,
                     unknown_attrs: sinkU.length ? sinkU : undefined,
                     unknown_icons: iconSinkU.length ? iconSinkU : undefined,
+                    design_classes_ignored: designSink.length ? designSink.filter( function ( t, i ) {
+                        return designSink.indexOf( t ) === i;
+                    } ) : undefined,
                 };
             }
             case 'insertBlocks': {
@@ -2148,8 +2266,7 @@ markNonPersistent( dis );
                     const ra = resolveAnchor( sel, insAnchor.id, insAnchor.position );
                     insRoot = ra.parent === '' ? null : ra.parent;
                     insIndex = ra.index;
-                // eslint-disable-next-line eqeqeq
-                } else if ( op.rootClientId != null ) {
+                } else if ( op.rootClientId !== null && op.rootClientId !== undefined ) {
                     liveness( sel, op.rootClientId );
                 }
                 assertInsertable( sel, insRoot ); // GBR-2 — destination container lock
@@ -2172,8 +2289,7 @@ markNonPersistent( dis );
                 // Refuse a child the destination will not accept, BEFORE dispatch —
                 // Gutenberg would mint ids and drop the block silently.
                 assertAllowedChildren( sel, insRoot, insBlocks );
-                // eslint-disable-next-line eqeqeq
-                dis.insertBlocks( insBlocks, insIndex, insRoot == null ? undefined : insRoot );
+                dis.insertBlocks( insBlocks, insIndex, ( insRoot === null || insRoot === undefined ) ? undefined : insRoot );
                 return {
                     new_client_ids: insBlocks.map( function ( b ) {
  return b.clientId;
@@ -2188,8 +2304,13 @@ markNonPersistent( dis );
  liveness( sel, id );
 } );
                 const rmImpact = removalImpact( sel, op.clientIds );
-                dis.removeBlocks( op.clientIds );
-                return rmImpact ? { impact: rmImpact } : {};
+                // No selectPrevious: a neighbour the user never picked would scope their next turn.
+                dis.removeBlocks( op.clientIds, false );
+                const rmOut = { removed: ( op.clientIds || [] ).slice() };
+                if ( rmImpact ) {
+                    rmOut.impact = rmImpact;
+                }
+                return rmOut;
             }
             case 'moveBlocksToPosition': {
                 if ( op.order ) {
@@ -2203,7 +2324,22 @@ markNonPersistent( dis );
                 if ( mvAnchor ) {
                     const rm = resolveAnchor( sel, mvAnchor.id, mvAnchor.position );
                     toRoot = rm.parent;
-                    insertAt = rm.index;
+                    // Gutenberg reads the index in the list without the moved blocks,
+                    // so the ones above the anchor in its parent no longer count.
+                    const destOrder = sel.getBlockOrder( rm.parent ) || [];
+                    const fromAnchor = rm.index - op.clientIds.filter( function ( id ) {
+                        const at = destOrder.indexOf( id );
+                        return at !== -1 && at < rm.index;
+                    } ).length;
+                    // Read per group as it lands (one move per source parent): the
+                    // first at the anchor, each next one after the group before it.
+                    insertAt = function ( grp, prevLast ) {
+                        const order = ( sel.getBlockOrder( rm.parent ) || [] ).filter( function ( id ) {
+                            return grp.indexOf( id ) === -1;
+                        } );
+                        const at = order.indexOf( prevLast || mvAnchor.id );
+                        return at === -1 ? fromAnchor : at + ( prevLast || mvAnchor.position === 'after' ? 1 : 0 );
+                    };
                 } else {
                     // Distinguish an EXPLICIT page-root destination (null) from an
                     // OMITTED one (undefined). Collapsing both to '' meant a plan
@@ -2370,6 +2506,84 @@ newIds.push( id );
         }
     }
 
+    // clientId → { from, to }: a rename uniqueAnchors made this page load.
+    const renamedAnchors = Object.create( null );
+
+    // A copied or inserted block keeps its anchor, and two blocks with one
+    // anchor are two elements with one id: a link to it reaches only the first.
+    // A new block whose anchor another block holds takes the next free one
+    // (`stats` → `stats-2`). Returns each rename, clientId → its new anchor.
+    function uniqueAnchors( sel, dis, ids ) {
+        const renamed = {};
+        if ( typeof sel.getClientIdsWithDescendants !== 'function' || typeof sel.getClientIdsOfDescendants !== 'function' ) {
+            return renamed;
+        }
+        const minted = ids.concat( sel.getClientIdsOfDescendants( ids ) ).filter( function ( id, i, all ) {
+            return all.indexOf( id ) === i;
+        } );
+        const taken = {};
+        sel.getClientIdsWithDescendants().forEach( function ( id ) {
+            const a = minted.indexOf( id ) === -1 && ( sel.getBlockAttributes( id ) || {} ).anchor;
+            if ( a ) {
+                taken[ a ] = true;
+            }
+        } );
+        minted.forEach( function ( id ) {
+            const a = ( sel.getBlockAttributes( id ) || {} ).anchor;
+            if ( ! a ) {
+                return;
+            }
+            let next = a;
+            for ( let n = 2; taken[ next ]; n++ ) {
+                next = a + '-' + n;
+            }
+            taken[ next ] = true;
+            if ( next !== a ) {
+                dis.updateBlockAttributes( id, { anchor: next } );
+                renamed[ id ] = next;
+                renamedAnchors[ id ] = { from: a, to: next };
+            }
+        } );
+        return renamed;
+    }
+
+    // A renamed block takes its anchor back once no other block holds it (a
+    // section replaced over two calls: the copy inserted, then the old one
+    // removed), so links to it reach it, unless a block now links to its new
+    // anchor. Returns each restore, clientId → anchor.
+    function restoreAnchors( sel, dis ) {
+        const restored = {};
+        const ids = Object.keys( renamedAnchors );
+        if ( ! ids.length || typeof sel.getClientIdsWithDescendants !== 'function' ) {
+            return restored;
+        }
+        const held = {};
+        let attrsText = '';
+        sel.getClientIdsWithDescendants().forEach( function ( id ) {
+            const attrs = sel.getBlockAttributes( id ) || {};
+            if ( attrs.anchor ) {
+                held[ attrs.anchor ] = true;
+            }
+            attrsText += attrJson( attrs );
+        } );
+        ids.forEach( function ( id ) {
+            const r = renamedAnchors[ id ];
+            // Gone, or its anchor changed since: not this rename's to undo.
+            if ( ! sel.getBlock( id ) || ( sel.getBlockAttributes( id ) || {} ).anchor !== r.to ) {
+                delete renamedAnchors[ id ];
+            // A link written to the new anchor keeps it.
+            } else if ( new RegExp( '#' + r.to.replace( /[.*+?^${}()|[\]\\]/g, '\\$&' ) + '(?![\\w-])' ).test( attrsText ) ) {
+                delete renamedAnchors[ id ];
+            } else if ( ! held[ r.from ] ) {
+                dis.updateBlockAttributes( id, { anchor: r.from } );
+                held[ r.from ] = true;
+                restored[ id ] = r.from;
+                delete renamedAnchors[ id ];
+            }
+        } );
+        return restored;
+    }
+
     // [RTRACE] browser-side round-trip tracer. Always pushes structured entries
     // into window.__zipwpTrace (read via agent-browser eval); the console mirror is
     // GATED behind window.ZIPAI_CONFIG.debug so it doesn't spam every shopper's
@@ -2420,7 +2634,7 @@ newIds.push( id );
         return true;
     }
 
-    function runPlan( args ) {
+    function runPlan( args, unreadableBefore ) {
         if ( ! window.wp || ! window.wp.data || ! window.wp.blocks ) {
             return { success: false, error: 'block_editor_unavailable' };
         }
@@ -2435,8 +2649,7 @@ return { success: false, error: 'block_editor_unavailable' };
         // set-scripts; a missing shared module cannot verify, so it refuses too.
         const expectedPostId = args && args.post_id;
         const u = sharedEditorUtils();
-        // eslint-disable-next-line eqeqeq
-        const refusal = u && u.postIdRefusal ? u.postIdRefusal( expectedPostId ) : ( expectedPostId != null
+        const refusal = u && u.postIdRefusal ? u.postIdRefusal( expectedPostId ) : ( ( expectedPostId !== null && expectedPostId !== undefined )
             ? { reason: 'post_id_unresolvable', detail: 'expected=' + expectedPostId + ',live=null', live: null }
             : null );
         if ( refusal ) {
@@ -2482,6 +2695,7 @@ scopeLock = live;
 } ),
         } );
 
+        let minted = [];
         for ( let i = 0; i < ops.length; i++ ) {
             try {
                 const op = ops[ i ] || {};
@@ -2492,8 +2706,7 @@ assertWithinScope( sel, op, scopeLock );
 }
                 // [RTRACE] EXEC #2 — the exact wp.data.dispatch('core/block-editor') call about
                 // to fire, with its resolved args + the LIVE target block(s) it will hit.
-                // eslint-disable-next-line eqeqeq
-                const __tids = op.clientIds || ( op.clientId != null ? [ op.clientId ] : ( op.rootClientId != null ? [ op.rootClientId ] : [] ) );
+                const __tids = op.clientIds || ( ( op.clientId !== null && op.clientId !== undefined ) ? [ op.clientId ] : ( ( op.rootClientId !== null && op.rootClientId !== undefined ) ? [ op.rootClientId ] : [] ) );
                 rtrace( 'runOp:dispatch', {
                     index: i, fn: op.function,
                     dispatch: "wp.data.dispatch('core/block-editor')." + op.function + '(...)',
@@ -2527,6 +2740,7 @@ assertWithinScope( sel, op, scopeLock );
                 const entry = { index: i };
                 if ( res && res.new_client_ids && res.new_client_ids.length ) {
 entry.new_client_ids = res.new_client_ids;
+                    minted = minted.concat( res.new_client_ids );
 }
                 if ( res && res.result_text ) {
 entry.result_text = res.result_text;
@@ -2537,8 +2751,17 @@ entry.unknown_attrs = res.unknown_attrs;
                 if ( res && res.unknown_icons && res.unknown_icons.length ) {
 entry.unknown_icons = res.unknown_icons;
 }
+                if ( res && res.design_classes_ignored ) {
+entry.design_classes_ignored = res.design_classes_ignored;
+}
+                if ( res && res.noop ) {
+entry.noop = true;
+}
                 if ( res && res.impact ) {
 entry.impact = res.impact;
+}
+                if ( res && res.removed && res.removed.length ) {
+entry.removed = res.removed;
 }
                 // Judged right after its own dispatch (the store applies it
                 // synchronously): a later op in this plan may remove what it minted.
@@ -2561,6 +2784,15 @@ entry.impact = res.impact;
             }
         }
 
+        // Once the whole plan ran: a block a later op removed no longer holds its anchor.
+        minted = minted.filter( function ( id ) {
+            return sel.getBlock( id );
+        } );
+        // A link to the old anchor still reaches the block that held it first:
+        // the reply names every rename.
+        const anchorsRestored = restoreAnchors( sel, coalescingDispatch( dis ) );
+        const anchorsRenamed = minted.length ? uniqueAnchors( sel, coalescingDispatch( dis ), minted ) : {};
+
         // LIVE-JIT: compile + inject CSS for utility tokens this plan introduced
         // (inserted blocks included — the className collector below only covers
         // updateBlockAttributes). Kicked off NOW so the network round-trip runs
@@ -2569,8 +2801,7 @@ entry.impact = res.impact;
         const utilCssReady = ensureLiveUtilityCss( collectPlanClassNames( ops ) );
 
         // Auto-focus: honour an explicit trailing selectBlock (model-driven), else leave selection.
-        // eslint-disable-next-line eqeqeq
-        const postId = livePostId != null ? livePostId : expectedPostId;
+        const postId = ( livePostId !== null && livePostId !== undefined ) ? livePostId : expectedPostId;
         // Fold the generated-section GBS persist into the readiness promise so the
         // paint settle below waits for the class bodies to land before it reads
         // computed styles. Only when the brain attached section styles AND a valid
@@ -2579,7 +2810,12 @@ entry.impact = res.impact;
         const gbsReady = sectionStyles && postId
             ? persistSectionStyles( sectionStyles, postId )
             : Promise.resolve();
-        const liveCssReady = Promise.all( [ utilCssReady, gbsReady ] );
+        // The page's new CSS landed before the reply (not cut off by a cap): only
+        // then does the reply's `after` say what the block renders.
+        let paintSettled = false;
+        const liveCssReady = Promise.all( [ utilCssReady, gbsReady ] ).then( function ( r ) {
+            paintSettled = r.indexOf( CAPPED ) === -1;
+        } );
         return new Promise( function ( resolve ) {
             // M5 — TWO-PHASE settle. The 120ms snapshot is a heuristic: a slow
             // re-render (large page, busy main thread) can leave the computed
@@ -2588,7 +2824,14 @@ entry.impact = res.impact;
             // CONFIRMED by a second unchanged reading 160ms later; ops whose
             // style already moved at phase 1 (the common case) pay nothing extra
             // and the reply leaves at 120ms exactly as before.
+            let replied = false;
             function finishReply( classNames ) {
+                if ( replied ) {
+                    return;
+                }
+                replied = true;
+                document.removeEventListener( 'visibilitychange', replyIfHidden );
+                const unreadableSeen = Object.create( null );
                 for ( let s = 0; s < applied.length; s++ ) {
                     // Phantom motion: a className op whose block resolves an
                     // `animation-name` with NO `@keyframes` (e.g. `animate-bounce`
@@ -2616,6 +2859,26 @@ entry.impact = res.impact;
                             applied[ s ].phantom_animations = phantoms;
                         }
                     }
+                    // What an attribute write left: each block's classes, words and
+                    // what it now renders, so the model reads the result instead of
+                    // re-reading.
+                    if ( op && op.function === 'updateBlockAttributes' && op.attributes &&
+                        Array.isArray( op.clientIds ) ) {
+                        applied[ s ].after = op.clientIds.slice( 0, 6 ).map( function ( id ) {
+                            return afterOf( id, paintSettled, Object.keys( op.attributes ) );
+                        } );
+                    }
+                    // Whatever this operation changed or added, its text is judged
+                    // where it now sits; unjudgeable until the new styling painted.
+                    const touched = op ? blocksTouched( op, applied[ s ] ) : [];
+                    if ( touched.length && ! paintSettled ) {
+                        applied[ s ].paint_pending = true;
+                    } else if ( touched.length ) {
+                        const unreadable = unreadableAfter( touched, unreadableSeen, unreadableBefore );
+                        if ( unreadable.length ) {
+                            applied[ s ].unreadable_text = unreadable;
+                        }
+                    }
                 }
                 // [RTRACE] EXEC #4 — the reply Gutenberg sends back (after the
                 // paint-settle no-op check — 120ms, +160ms confirm when needed).
@@ -2631,12 +2894,16 @@ entry.impact = res.impact;
                     applied: JSON.parse( JSON.stringify( applied ) ),
                     failed: JSON.parse( JSON.stringify( failed ) ),
                 } );
-                resolve( { success: true, data: { post_id: postId, applied, failed } } );
+                const data = { post_id: postId, applied, failed };
+                if ( Object.keys( anchorsRenamed ).length ) {
+                    data.anchors_renamed = anchorsRenamed;
+                }
+                if ( Object.keys( anchorsRestored ).length ) {
+                    data.anchors_restored = anchorsRestored;
+                }
+                resolve( { success: true, data } );
             }
-            setTimeout( function () {
-              liveCssReady.then( function () {
-                return whenTypewriterIdle( 3000 );
-              } ).then( function () {
+            function planClassNames() {
                 const classNames = [];
                 for ( let a = 0; a < applied.length; a++ ) {
                     const o = ops[ applied[ a ].index ];
@@ -2644,6 +2911,31 @@ entry.impact = res.impact;
                         classNames.push( o.attributes.className );
                     }
                 }
+                return classNames;
+            }
+            // A hidden tab (switched away, or a covered window) holds timers back
+            // for up to a minute, so the settle below, and the caps on the CSS
+            // fetches, would miss the brain's wait and a write that landed reads
+            // as lost. Nobody sees a hidden page: land the full text and reply now,
+            // before the page has painted the write: `paint_pending`.
+            function replyIfHidden() {
+                if ( document.visibilityState !== 'hidden' ) {
+                    return;
+                }
+                flushTypewriter();
+                paintSettled = false;
+                finishReply( planClassNames() );
+            }
+            if ( document.visibilityState === 'hidden' ) {
+                replyIfHidden();
+                return;
+            }
+            document.addEventListener( 'visibilitychange', replyIfHidden );
+            setTimeout( function () {
+              liveCssReady.then( function () {
+                return whenTypewriterIdle( 3000 );
+              } ).then( function () {
+                const classNames = planClassNames();
                 // (COMPUTED-EFFECT CHECK DELETED 2026-08-21 — the verdict layer.)
                 //
                 // Phase 1 snapshotted every touched block's full computed style,
@@ -2685,7 +2977,109 @@ entry.impact = res.impact;
         if ( signal && typeof signal.addEventListener === 'function' ) {
             signal.addEventListener( 'abort', flushTypewriter, { once: true } );
         }
-        return runPlan( args );
+        // Know which of the written blocks' classes are utilities before writing
+        // (keepDesignClasses); a block class still unanswered at the cap keeps only gs-*.
+        const u = sharedEditorUtils();
+        const learning = u && u.learnClassTokens ? u.learnClassTokens( classNamesToWrite( args ) ) : null;
+        if ( ! learning ) {
+            return runWithUnreadableBefore( args );
+        }
+        return Promise.race( [ learning, new Promise( function ( r ) {
+            setTimeout( r, u.LEARN_WAIT_MS );
+        } ) ] ).then( function () {
+            return signal && signal.aborted ? { success: false, error: 'cancelled' } : runWithUnreadableBefore( args );
+        } );
+    }
+
+    // Text that already did not read before this write is not this write's doing:
+    // the reply names only what the write made unreadable (unreadableAfter).
+    // Kept per call: an earlier call may still be waiting on its CSS.
+    function runWithUnreadableBefore( args ) {
+        const unreadableBefore = Object.create( null );
+        const u = sharedEditorUtils();
+        if ( u && u.unreadableTextOn && window.wp && window.wp.data ) {
+            const ctx = canvasCtx();
+            const read = Object.create( null );
+            ( args && Array.isArray( args.operations ) ? args.operations : [] ).forEach( function ( op ) {
+                ( op ? blocksOnPageTouched( op ) : [] ).forEach( function ( id ) {
+                    // Blocks a replace swaps for new ones get new ids: their text is known by its words.
+                    const swapped = op.function === 'replaceInnerBlocks' || op.function === 'replaceBlocks';
+                    if ( read[ id ] === 'swapped' || ( read[ id ] && ! swapped ) ) {
+                        return;
+                    }
+                    read[ id ] = swapped ? 'swapped' : 'kept';
+                    u.unreadableTextOn( ctx.doc.querySelector( '[data-block="' + id + '"]' ), ctx.win, 50 ).forEach( function ( x ) {
+                        unreadableBefore[ x.clientId ] = true;
+                        if ( swapped ) {
+                            unreadableBefore[ '\u0000' + x.text ] = true;
+                        }
+                    } );
+                } );
+            } );
+        }
+        return runPlan( args, unreadableBefore );
+    }
+    // The blocks an applied operation changed or put on the page.
+    function blocksTouched( op, entry ) {
+        if ( entry.new_client_ids && entry.new_client_ids.length ) {
+            return entry.new_client_ids;
+        }
+        return blocksOnPageTouched( op );
+    }
+    // The blocks already on the page an operation changes (the `before` read).
+    function blocksOnPageTouched( op ) {
+        if ( op.function === 'updateBlockAttributes' || op.function === 'moveBlocksToPosition' ) {
+            return Array.isArray( op.clientIds ) ? op.clientIds : [];
+        }
+        if ( op.function === 'replaceBlocks' ) {
+            return Array.isArray( op.clientIds ) ? op.clientIds : [];
+        }
+        return op.function === 'replaceInnerBlocks' && op.rootClientId ? [ op.rootClientId ] : [];
+    }
+    // Text in those blocks that this write left unreadable on what it now sits on.
+    function unreadableAfter( ids, seen, unreadableBefore ) {
+        const u = sharedEditorUtils();
+        if ( ! u || ! u.unreadableTextOn ) {
+            return [];
+        }
+        const ctx = canvasCtx();
+        const out = [];
+        ids.forEach( function ( id ) {
+            u.unreadableTextOn( ctx.doc.querySelector( '[data-block="' + id + '"]' ), ctx.win, 50 ).forEach( function ( x ) {
+                const before = unreadableBefore && ( unreadableBefore[ x.clientId ] || unreadableBefore[ '\u0000' + x.text ] );
+                if ( ! before && ! seen[ x.clientId ] && out.length < 50 ) {
+                    seen[ x.clientId ] = true;
+                    out.push( x );
+                }
+            } );
+        } );
+        return out;
+    }
+
+    // Each className write's own classes and its blocks' current ones: an
+    // unanswered incoming class would land and then stick as design.
+    function classNamesToWrite( args ) {
+        const sel = window.wp && window.wp.data && window.wp.data.select( 'core/block-editor' );
+        const ops = args && Array.isArray( args.operations ) ? args.operations : [];
+        const out = [];
+        ops.forEach( function ( op ) {
+            if ( ! sel || ! op || op.function !== 'updateBlockAttributes' || ! op.attributes ||
+                typeof op.attributes.className !== 'string' || ! Array.isArray( op.clientIds ) ) {
+                return;
+            }
+            out.push( op.attributes.className );
+            op.clientIds.forEach( function ( id ) {
+                const a = sel.getBlockAttributes( id );
+                if ( a && typeof a.className === 'string' ) {
+                    out.push( a.className );
+                }
+            } );
+        } );
+        return out;
+    }
+    function keepDesignClasses( current, incoming, ignored ) {
+        const u = sharedEditorUtils();
+        return u && u.keepDesignClasses ? u.keepDesignClasses( current, incoming, ignored ) : reconcileClassName( current, incoming );
     }
 
     // Register once the bridge is ready (same retry pattern as get-context).
@@ -2712,6 +3106,7 @@ entry.impact = res.impact;
     if ( typeof module !== 'undefined' && module.exports ) {
         module.exports = {
             handleApplyChange,
+            keepDesignClasses,
             runPlan,
             runOp,
             normalizePlanAttrs,

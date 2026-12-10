@@ -3,22 +3,19 @@
  * editor/get-context (HTML) and editor/get-scripts (JS).
  *
  * READ (get-styles) has two scopes: 'page' (this page's payload + the SELECTED
- * block's ownership styleContext) and 'global' (the site-wide option). Pure reads.
+ * block's ownership styleContext) and 'global' (the site-wide option, too large
+ * for one reply: the header/footer parts' classes and the keys that name them,
+ * or the entries whose key holds `match`). Pure reads.
  *
- * WRITE (set-styles) is GLOBAL-scope ONLY — the header/footer / site-wide CHROME
- * WP OPTION (read via GET /global-styles/user-css, written via the shared
- * /global-styles/sitewide merge route — IMMEDIATE + site-wide, not reversible by
- * discard). The former scope:'page' WRITE (an IMMEDIATE `/global-styles/save`
- * write to this post's `spectra_blocks_pro_gs_user_css` meta) was REMOVED: it
- * persisted a per-block style edit to the DB before the user Saved (no undo) and,
- * on a SHARED gs- class body, silently restyled every section carrying it. All
- * per-block styling is now a utility className via editor/apply-change (editor
- * state, committed on Save). scope:'page' here is rejected, defensively.
+ * WRITE (set-styles) is GLOBAL scope only — the header/footer / site-wide chrome
+ * option (GET /global-styles/user-css, written via /global-styles/sitewide —
+ * immediate + site-wide, not reversible by discard). Per-block styling is a
+ * utility className via editor/apply-change (editor state, committed on Save).
  *
- * The global write does READ → MERGE only the touched buckets → WRITE (never
- * full-replace, so importer chrome + user classes survive), then RENDERs the
- * merged payload via the SSOT GenCssRenderer (REST /global-styles/render) and
- * injects it into the canvas iframe for live paint.
+ * The global write reads the option, merges the sent values down to each
+ * property (null deletes), writes it, then renders the merged payload via the
+ * SSOT GenCssRenderer (REST /global-styles/render) and injects it into the
+ * canvas iframe for live paint.
  *
  * @package
  */
@@ -67,14 +64,9 @@ return 1;
         return window.wp.apiFetch( opts );
     }
 
-    // GBS page-store logic (merge / iframe-inject / the read→merge→save→render→inject
-    // persist) lives in ONE place — editor/shared/editor-shared-utils.js — so this
-    // styling tool and editor/apply-change can't drift. These are thin forwarders,
-    // the same pattern as editorSelect above.
-    function mergePayload( existing, incoming ) {
-        const u = sharedEditorUtils();
-        return u && u.mergePayload ? u.mergePayload( existing, incoming ) : Object.assign( {}, existing, incoming );
-    }
+    // GBS page-store logic (iframe-inject) lives in ONE place —
+    // editor/shared/editor-shared-utils.js — so this styling tool and
+    // editor/apply-change can't drift. Thin forwarders, as editorSelect above.
     function canvasDoc() {
         const u = sharedEditorUtils();
         return u && u.canvasDoc ? u.canvasDoc() : document;
@@ -90,6 +82,104 @@ return 1;
         return Object.keys( payload || {} ).filter( function ( k ) {
  return k !== 'v';
 } );
+    }
+
+    function isMap( v ) {
+        return !! v && typeof v === 'object' && ! Array.isArray( v );
+    }
+
+    // A global write: the sent values merged down to each property, so a change
+    // to one property keeps every other state and property of its key. null
+    // deletes at any depth; an array replaces.
+    function mergeDeep( base, inc ) {
+        const out = Object.assign( {}, isMap( base ) ? base : {} );
+        Object.keys( inc ).forEach( function ( k ) {
+            const v = inc[ k ];
+            if ( v === null ) {
+                delete out[ k ];
+            } else if ( isMap( v ) ) {
+                out[ k ] = mergeDeep( out[ k ], v );
+            } else {
+                out[ k ] = Array.isArray( v ) ? v.slice() : v;
+            }
+        } );
+        return out;
+    }
+
+    // The part of a payload whose keys pass `test`, each bucket and each query's
+    // buckets alike; `bodies` false keeps only the keys.
+    function sliceOf( payload, test, bodies ) {
+        const out = {};
+        Object.keys( payload || {} ).forEach( function ( bucket ) {
+            const map = payload[ bucket ];
+            if ( ! isMap( map ) ) {
+                return;
+            }
+            if ( bucket === 'mediaQuery' || bucket === 'containerQuery' ) {
+                const queries = {};
+                Object.keys( map ).forEach( function ( q ) {
+                    const part = sliceOf( map[ q ], test, bodies );
+                    if ( Object.keys( part ).length ) {
+                        queries[ q ] = part;
+                    }
+                } );
+                if ( Object.keys( queries ).length ) {
+                    out[ bucket ] = queries;
+                }
+                return;
+            }
+            const keys = Object.keys( map ).filter( test );
+            if ( ! keys.length ) {
+                return;
+            }
+            if ( ! bodies ) {
+                out[ bucket ] = keys;
+                return;
+            }
+            out[ bucket ] = {};
+            keys.forEach( function ( k ) {
+                out[ bucket ][ k ] = map[ k ];
+            } );
+        } );
+        return out;
+    }
+
+    // Each header/footer template part (the FSE parts and a classic site's
+    // imported chrome alike) with the global keys that name its classes.
+    async function chromeIndex( payload ) {
+        // A site that will not list its parts still answers the global read, with no chrome.
+        const parts = await apiFetch( { path: '/wp/v2/template-parts?context=edit&per_page=100' } ).catch( function () {
+            return [];
+        } );
+        return ( Array.isArray( parts ) ? parts : [] )
+            .filter( function ( p ) {
+                return p && ( p.area === 'header' || p.area === 'footer' );
+            } )
+            .map( function ( p ) {
+                const raw = ( p.content && p.content.raw ) || '';
+                const tokens = {};
+                raw.replace( /"className":"([^"]*)"|class="([^"]*)"/g, function ( m, a, b ) {
+                    ( a || b ).split( /\s+/ ).forEach( function ( t ) {
+                        if ( t ) {
+                            tokens[ t ] = true;
+                        }
+                    } );
+                    return m;
+                } );
+                const names = Object.keys( tokens ).map( function ( t ) {
+                    return t.replace( /[.*+?^${}()|[\]\\]/g, '\\$&' );
+                } );
+                const named = names.length
+                    ? new RegExp( '(^|[^\\w-])(' + names.join( '|' ) + ')(?![\\w-])' )
+                    : null;
+                return {
+                    part: p.slug,
+                    area: p.area,
+                    keys: named ? sliceOf( payload, function ( k ) {
+                        return named.test( k );
+                    }, false ) : {},
+                };
+            } );
     }
 
     // ── STYLE CONTEXT (ownership) ──────────────────────────────────────────────
@@ -126,6 +216,12 @@ return 1;
         { prop: 'margin', attrs: [ 'style.spacing.margin' ] },
         { prop: 'font-size', attrs: [ 'style.typography.fontSize' ] },
         { prop: 'font-weight', attrs: [ 'style.typography.fontWeight' ] },
+        { prop: 'font-style', attrs: [ 'style.typography.fontStyle' ] },
+        { prop: 'font-family', attrs: [ 'fontFamily', 'style.typography.fontFamily' ] },
+        { prop: 'line-height', attrs: [ 'style.typography.lineHeight' ] },
+        { prop: 'letter-spacing', attrs: [ 'style.typography.letterSpacing' ] },
+        { prop: 'text-transform', attrs: [ 'style.typography.textTransform' ] },
+        { prop: 'text-decoration-line', attrs: [ 'style.typography.textDecoration' ] },
         { prop: 'text-align', attrs: [ 'align' ] },
         { prop: 'max-width', attrs: [ 'maxWidth' ] },
         // Border / shadow / motion — className-utility-owned (the visual block
@@ -202,6 +298,27 @@ return null;
 }
     }
 
+    // A selector list split on its top-level commas: `:is(section, .x)` is one part.
+    function selectorParts( list ) {
+        const parts = [];
+        let depth = 0;
+        let start = 0;
+        const s = String( list );
+        for ( let i = 0; i < s.length; i++ ) {
+            const c = s[ i ];
+            if ( c === '(' || c === '[' ) {
+                depth++;
+            } else if ( c === ')' || c === ']' ) {
+                depth--;
+            } else if ( c === ',' && depth === 0 ) {
+                parts.push( s.slice( start, i ) );
+                start = i + 1;
+            }
+        }
+        parts.push( s.slice( start ) );
+        return parts;
+    }
+
     // Approximate CSS specificity [ids, classes/attrs/pseudo-classes, types] for a
     // single (comma-free) selector. Our selectors are single classes (`.gs-x`,
     // `.text-primary-600`) → [0,1,0]; the ties they create are broken by SOURCE
@@ -273,7 +390,7 @@ return null;
 }
                     const important = r.style.getPropertyPriority( key ) === 'important';
                     let best = null;
-                    String( r.selectorText ).split( ',' ).forEach( function ( part ) {
+                    selectorParts( r.selectorText ).forEach( function ( part ) {
                         const p = part.trim();
                         if ( ! p ) {
  return;
@@ -546,9 +663,20 @@ return;
  usageByToken[ t ] = classUsage( t );
 } );
                     const ctx = buildStyleContext( blk, pp, usageByToken );
+                    // The block's owners are the answer; the whole page payload
+                    // (every gs- class, often over the 256 KB reply cap) is not.
+                    delete out.payload;
+                    delete out.buckets;
                     if ( ctx ) {
-out.styleContext = ctx;
-}
+                        out.styleContext = ctx;
+                    } else {
+                        out.blockNotFound = clientId;
+                        const u = sharedEditorUtils();
+                        const near = u && u.nearClientId ? u.nearClientId( blockEditorSelect(), clientId ) : '';
+                        if ( near ) {
+                            out.blockNearest = near;
+                        }
+                    }
                 }
                 return { success: true, data: out };
             } catch ( e ) {
@@ -558,28 +686,25 @@ out.styleContext = ctx;
         try {
             const res = await apiFetch( { path: NS + '/user-css' } );
             const gp = ( res && res.payload && typeof res.payload === 'object' ) ? res.payload : {};
-            return { success: true, data: { scope: 'global', buckets: bucketsOf( gp ), payload: gp } };
+            const match = args && typeof args.match === 'string' ? args.match : '';
+            if ( match ) {
+                return { success: true, data: { scope: 'global', match, payload: sliceOf( gp, function ( k ) {
+                    return k.indexOf( match ) !== -1;
+                }, true ) } };
+            }
+            return { success: true, data: { scope: 'global', buckets: bucketsOf( gp ), chrome: await chromeIndex( gp ) } };
         } catch ( e ) {
             return { success: false, error: 'global_read_failed: ' + String( e && e.message ? e.message : e ) };
         }
     }
 
     // ── set-styles ───────────────────────────────────────────────────────────
-    // GLOBAL (chrome) scope ONLY. The former scope:'page' write — an IMMEDIATE,
-    // irreversible REST write to this post's `spectra_blocks_pro_gs_user_css` meta
-    // — was REMOVED: it persisted a per-block style edit to the DB even if the user
-    // never Saved (no undo), and editing a SHARED gs- class body silently restyled
-    // every section carrying it. All per-block styling now goes through
-    // editor/apply-change utility classNames (editor state, committed on Save). This
-    // handler still rejects scope:'page' defensively so a stale/forked brain bundle
-    // can never resurrect the silent DB write.
+    // GLOBAL (chrome) scope only: per-block styling is an apply-change utility
+    // className (editor state, committed on Save).
     // `signal` aborts past the bridge's reply budget: no write starts after it.
     async function handleSetStyles( args, signal ) {
         const scope = args && args.scope === 'global' ? 'global' : null;
         const incoming = args && args.payload;
-        if ( args && args.scope === 'page' ) {
-            return { success: false, error: 'unsupported_scope: per-page style writes were removed (they wrote the DB before Save and restyled shared classes). Change per-block styling with a utility className via apply_change instead. set_styles is header/footer chrome (scope:"global") only.' };
-        }
         if ( scope === null ) {
             return { success: false, error: 'invalid_input: scope must be "global" (per-block styling uses apply_change utilities)' };
         }
@@ -605,7 +730,8 @@ out.styleContext = ctx;
         if ( cancelled() ) {
             return { success: false, error: 'cancelled_over_budget: nothing was written' };
         }
-        const mergedGlobal = mergePayload( existingGlobal, incoming );
+        const mergedGlobal = mergeDeep( existingGlobal, incoming );
+        mergedGlobal.v = '1';
         try {
             // /sitewide replaces non-class buckets wholesale → send the FULL merged
             // payload so the write equals the merged state (chrome/user classes kept).
@@ -653,7 +779,7 @@ out.styleContext = ctx;
         module.exports = {
             handleGetStyles,
             handleSetStyles,
-            mergePayload,
+            mergeDeep,
             // Ownership resolver (per-property effective/owner/availableSources).
             // Exported PURE so a unit test locks the join, not a reimplementation.
             buildStyleContext,

@@ -10,6 +10,10 @@
  *   scope (optional) — a block clientId. Present → return that block's subtree;
  *   absent → the page's top-level sections (a cheap outline the brain can then
  *   expand by re-calling with a section clientId).
+ *   find (optional) — words to look for: only the blocks whose own text holds
+ *   them (in the scope, else the page), so a block named by its words is one read.
+ *   block_type (optional) — a block name: only blocks of that type, the same way
+ *   (every button on the page is one read); with find, both hold.
  *
  * Returns { success, data: { scope, postId, blocks: [row] } } where each row is
  * { clientId, blockName, text, className, path, html?, computed? } — a
@@ -41,13 +45,29 @@
         return s.length > max ? s.slice( 0, max ) + ' …[+' + ( s.length - max ) + ' more chars not shown]' : s;
     }
 
+    // A line break and a block-level element part words (`<p>Registered</p><p>Public</p>`
+    // is two words); an inline one does not (`<strong>4</strong><span>/5</span>` reads "4/5").
+    const WORD_BREAK = /<br\s*\/?>|<\/?(?:address|article|aside|blockquote|dd|div|dl|dt|figcaption|figure|footer|h[1-6]|header|hr|li|main|nav|ol|p|pre|section|table|tbody|td|tfoot|th|thead|tr|ul)\b[^>]*>/gi;
+
     // Plain-text of a block's own copy — the brain identifies the block by it AND,
     // for a plain (no-markup) leaf, rewrites THIS string. Full copy up to the read
     // budget so a content edit sees the whole thing, not a stub.
     function textOf( block ) {
         const a = block.attributes || {};
         const raw = a.text || a.content || a.label || a.title || '';
-        return clip( String( raw ).replace( /<[^>]*>/g, '' ).trim(), CONTENT_READ_MAX );
+        const parted = String( raw ).replace( WORD_BREAK, '\u0000' ).replace( /<[^>]*>/g, '' );
+        return clip( parted.replace( /\s*\u0000[\s\u0000]*/g, ' ' ).trim(), CONTENT_READ_MAX );
+    }
+
+    // What `find` compares: a block's words as the page shows them (entities
+    // decoded, a line break or a block-level element a space as `textOf` reads them,
+    // whitespace collapsed, the whole text, not the read-budget clip), quotes and
+    // dashes folded, so the user's typing matches.
+    function findable( s ) {
+        return normContent( String( s ).replace( WORD_BREAK, ' ' ) ).toLowerCase()
+            .replace( /[\u2018\u2019]/g, "'" )
+            .replace( /[\u201C\u201D]/g, '"' )
+            .replace( /[\u2013\u2014]/g, '-' );
     }
 
     // RICH content WITH inline markup intact — the carrier of the page's design
@@ -58,8 +78,7 @@
     // the content actually carries inline markup, so plain blocks stay lean.
     function htmlOf( block ) {
         const a = block.attributes || {};
-        // eslint-disable-next-line eqeqeq
-        const raw = a.content != null ? a.content : ( a.text != null ? a.text : null );
+        const raw = ( a.content !== null && a.content !== undefined ) ? a.content : ( ( a.text !== null && a.text !== undefined ) ? a.text : null );
         if ( typeof raw !== 'string' || raw.indexOf( '<' ) === -1 ) {
 return null;
 }
@@ -91,21 +110,8 @@ return null;
     // mounted (off-screen/virtualized) — the doctrine then falls back to
     // className. Read-only; never throws.
     function computedOf( el, win ) {
-        try {
-            if ( ! el ) {
-return null;
-}
-            const cs = win.getComputedStyle( el );
-            return {
-                fontSize: cs.fontSize,
-                color: cs.color,
-                backgroundColor: cs.backgroundColor,
-                padding: cs.padding,
-                fontWeight: cs.fontWeight,
-            };
-        } catch ( e ) {
-            return null;
-        }
+        const u = sharedEditorUtils();
+        return u && u.paintOf ? u.paintOf( el, win ) : null;
     }
 
     // Collapse whitespace + trim — for the RENDERED DOM text, which the browser
@@ -159,8 +165,7 @@ _decodeEl = document.implementation.createHTMLDocument( '' ).body;
 return null;
 } // leaf-only — never a container subtree
         const a = block.attributes || {};
-        // eslint-disable-next-line eqeqeq
-        const authoredRaw = a.content != null ? a.content : a.text != null ? a.text : a.label != null ? a.label : null;
+        const authoredRaw = ( a.content !== null && a.content !== undefined ) ? a.content : ( a.text !== null && a.text !== undefined ) ? a.text : ( a.label !== null && a.label !== undefined ) ? a.label : null;
         if ( authoredRaw === null || authoredRaw === '' ) {
 return null;
 }
@@ -300,13 +305,6 @@ return;
         if ( anchor !== '' ) {
 row.anchor = anchor;
 }
-        // Registry-declared valid attr keys (minus GBS-banned) so the model
-        // authors valid setAttributes.attrs first-try. Omitted for unregistered
-        // types — never advertise a guess.
-        const attrKeys = attrKeysOf( block.name );
-        if ( attrKeys !== null ) {
-row.attrKeys = attrKeys;
-}
         // Pinned (non-default) attr VALUES — the higher-specificity layer that
         // overrides className. Lets the model reconcile specificity before a class no-ops.
         const setAttrs = setAttrsOf( block );
@@ -351,8 +349,8 @@ row.rendered = rendered;
 
     // Push a row into the bounded accumulator. Returns false (caller stops) when
     // a cap is hit. Tracks an approximate serialized size so a few heavy rows
-    // (long html / many attrKeys) trip the ceiling as readily as many light ones.
-    // (The offset skip lives in flatten, BEFORE rowOf — see there.)
+    // (long html, or a new block type's attr keys) trip the ceiling as readily as
+    // many light ones. (The offset skip lives in flatten, BEFORE rowOf — see there.)
     function pushRow( state, row ) {
         if ( state.rows.length >= MAX_CONTEXT_ROWS ) {
  state.truncated = true; return false;
@@ -363,12 +361,25 @@ row.rendered = rendered;
 } catch ( e ) {
  sz = 200;
 }
+        // Registry-declared valid attr keys (minus GBS-banned), once per block
+        // type the rows hold, so the model authors valid attrs first-try.
+        // Unregistered types are left out — never advertise a guess.
+        const name = row.blockName;
+        const fresh = ! ( name in state.attrKeys );
+        const keys = fresh ? attrKeysOf( name ) : null;
+        if ( keys !== null ) {
+            sz += JSON.stringify( keys ).length;
+        }
         if ( state.bytes + sz > MAX_CONTEXT_BYTES && state.rows.length > 0 ) {
             state.truncated = true;
             return false;
         }
         state.rows.push( row );
         state.bytes += sz;
+        if ( fresh ) {
+            // An unregistered type is remembered as null, so it is looked up once.
+            state.attrKeys[ name ] = keys;
+        }
         return true;
     }
 
@@ -485,7 +496,7 @@ return window.zipwpEditorShared;
         const offsetRaw = args && args.offset !== undefined ? Number( args.offset ) : 0;
         const offset = Number.isFinite( offsetRaw ) && offsetRaw > 0 ? Math.floor( offsetRaw ) : 0;
         // Bounded accumulator (rows + running byte size + truncation flag).
-        const state = { rows: [], bytes: 0, truncated: false, toSkip: offset };
+        const state = { rows: [], bytes: 0, truncated: false, toSkip: offset, attrKeys: {} };
 
         // A stale/rotated clientId — gone after a structural edit (replace/insert
         // mint new ids), a page change, or replayed from older conversation history
@@ -496,7 +507,45 @@ return window.zipwpEditorShared;
         // grounding tool is the model's only map; it must always return a usable one.
         let scopeMissed = '';
         let totalRows = 0;
-        if ( scope ) {
+        // `find` returns only the blocks whose own text holds these words (the
+        // page's, or the scope's), so "every Donate button" is one small read.
+        // The needle is the user's words, not markup: a '<' stays a '<'.
+        const find = args && typeof args.find === 'string' ? findable( args.find.replace( /</g, '&lt;' ) ) : '';
+        // `block_type` keeps only blocks of that type (with `find`, both hold).
+        const blockType = args && typeof args.block_type === 'string' ? args.block_type.trim() : '';
+        if ( find || blockType ) {
+            const root = scope ? sel.getBlock( scope ) : null;
+            if ( scope && ! root ) {
+                scopeMissed = scope;
+                // The page-wide find that replaces it starts at its first match.
+                state.toSkip = 0;
+            }
+            // Same `toSkip` contract as flatten: `offset` pages a capped find.
+            const visit = function ( block, path ) {
+                const a = block.attributes || {};
+                if ( ( ! blockType || block.name === blockType ) &&
+                    ( ! find || findable( a.text || a.content || a.label || a.title || '' ).indexOf( find ) !== -1 ) ) {
+                    totalRows++;
+                    if ( state.toSkip > 0 ) {
+                        state.toSkip--;
+                    } else if ( ! state.truncated ) {
+                        pushRow( state, rowOf( block, path ) );
+                    }
+                }
+                walk( block.innerBlocks || [], path );
+            };
+            const walk = function ( list, prefix ) {
+                for ( let i = 0; i < list.length; i++ ) {
+                    visit( list[ i ], prefix === '' ? String( i ) : prefix + '.' + i );
+                }
+            };
+            if ( root ) {
+                visit( root, '' );
+            } else {
+                walk( sel.getBlocks() || [], '' );
+            }
+            scope = root ? scope : '';
+        } else if ( scope ) {
             const root = sel.getBlock( scope );
             if ( root ) {
                 totalRows = countRows( root, 0 );
@@ -510,8 +559,20 @@ return window.zipwpEditorShared;
                 state.toSkip = 0;
             }
         }
-        if ( ! scope ) {
-            const top = sel.getBlocks() || [];
+        if ( ! scope && ! find && ! blockType ) {
+            const blocks = sel.getBlocks() || [];
+            // A built page wraps every section in ONE root container: the bare
+            // top level is then a one-row map. List that container, then its
+            // sections, so the outline shows the page's sections.
+            const top = [];
+            for ( let b = 0; b < blocks.length; b++ ) {
+                top.push( { block: blocks[ b ], path: String( b ) } );
+            }
+            if ( blocks.length === 1 && blocks[ 0 ].innerBlocks && blocks[ 0 ].innerBlocks.length ) {
+                for ( let c = 0; c < blocks[ 0 ].innerBlocks.length; c++ ) {
+                    top.push( { block: blocks[ 0 ].innerBlocks[ c ], path: '0.' + c } );
+                }
+            }
             totalRows = top.length;
             for ( let i = 0; i < top.length; i++ ) {
                 // Outline read = top-level sections only (no recurse). Still
@@ -530,7 +591,7 @@ return window.zipwpEditorShared;
                     state.toSkip--;
                     continue;
                 }
-                if ( ! pushRow( state, rowOf( top[ i ], String( i ) ) ) ) {
+                if ( ! pushRow( state, rowOf( top[ i ].block, top[ i ].path ) ) ) {
 break;
 }
             }
@@ -542,11 +603,23 @@ break;
             scope: scope || null,
             postId: currentPostId(),
             blocks,
+            attrKeysByBlock: Object.keys( state.attrKeys ).reduce( function ( out, n ) {
+                if ( state.attrKeys[ n ] !== null ) {
+                    out[ n ] = state.attrKeys[ n ];
+                }
+                return out;
+            }, {} ),
             // How many rows this walk holds in full (row/byte caps aside), so a
             // capped read can SAY what fraction it showed and the model pages
             // with `offset` instead of re-reading the same prefix.
             totalRows,
         };
+        if ( find ) {
+            data.find = find;
+        }
+        if ( blockType ) {
+            data.block_type = blockType;
+        }
         if ( effectiveOffset > 0 ) {
             data.offset = effectiveOffset;
         }
@@ -557,15 +630,36 @@ break;
             data.truncated = true;
             data.note =
                 'Showing rows ' + ( effectiveOffset + 1 ) + '-' + ( effectiveOffset + blocks.length ) +
-                ' of ' + totalRows + '. Re-call with the same scope and offset: ' +
+                ' of ' + totalRows + '. Re-call with the same ' + ( find ? 'find, ' : '' ) + ( blockType ? 'block_type, ' : '' ) + 'scope and offset: ' +
                 ( effectiveOffset + blocks.length ) + ' for the next rows, or narrow scope to a child ' +
                 'container (rows with childCount/hasMore have unread children).';
         }
         // Flag a degraded read so the model KNOWS the id it asked for is gone and
         // these rows are the live outline to re-target from (not the requested
         // subtree) — turns a silent substitution into an explicit re-ground signal.
+        const u = sharedEditorUtils();
         if ( scopeMissed ) {
             data.scopeNotFound = scopeMissed;
+            const near = u && u.nearClientId ? u.nearClientId( sel, scopeMissed ) : '';
+            if ( near ) {
+                data.scopeNearest = near;
+            }
+        }
+        // A section read also says which of its text does not read on what it
+        // sits on, whatever made it so.
+        if ( scope && u && u.unreadableTextOn ) {
+            const doc = canvasDoc();
+            const unreadable = u.unreadableTextOn( doc.querySelector( '[data-block="' + scope + '"]' ), doc.defaultView || window, 50 );
+            if ( unreadable.length ) {
+                data.unreadable_text = unreadable;
+            }
+        }
+        // Learn, in the background, which of these classes are utilities, so the
+        // next className write keeps the rest without waiting (keepDesignClasses).
+        if ( u && u.learnClassTokens ) {
+            u.learnClassTokens( blocks.map( function ( b ) {
+                return b.className;
+            } ) );
         }
         return { success: true, data };
     }

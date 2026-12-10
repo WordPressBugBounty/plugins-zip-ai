@@ -220,15 +220,21 @@ return;
 }
         const style = target.createElement( 'style' );
         style.id = 'zip-ai-block-pulse-styles';
+        // An INSET outline: an outer shadow on a full-width section falls off
+        // the screen and under its neighbours, so the user saw nothing. An
+        // outline paints above the block's own content, so it always shows.
         style.textContent =
             '@keyframes zip-ai-block-pulse {' +
-                '0%, 100% { box-shadow: 0 0 0 2px rgba(124, 58, 237, 0.9), 0 0 0 10px rgba(124, 58, 237, 0); }' +
-                '50% { box-shadow: 0 0 0 3px rgba(124, 58, 237, 1), 0 0 0 14px rgba(124, 58, 237, 0.18); }' +
+                '0%, 100% { outline-color: rgba(124, 58, 237, 1); }' +
+                '50% { outline-color: rgba(124, 58, 237, 0.35); }' +
             '}' +
             '.zip-ai-block-pulse {' +
+                // Colour left un-important: the pulse animates it.
+                'outline-style: solid !important;' +
+                'outline-width: 3px !important;' +
+                'outline-color: rgba(124, 58, 237, 1);' +
+                'outline-offset: -3px !important;' +
                 'animation: zip-ai-block-pulse 0.9s ease-in-out 2;' +
-                'border-radius: 4px;' +
-                'outline: none !important;' +
             '}';
         target.head.appendChild( style );
     }

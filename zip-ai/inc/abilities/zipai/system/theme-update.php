@@ -58,7 +58,7 @@ class ThemeUpdate extends Abstract_Ability {
 	public function configure() {
 		$this->id          = 'zipai/update-theme';
 		$this->label       = 'Update Theme';
-		$this->description = 'Update one or more themes from WordPress.org. Pass `slugs: [..]` for specific themes (the stylesheet/directory slug, e.g. "astra") or `all: true` to update every theme with an available update. '
+		$this->description = 'Update one or more themes from WordPress.org. Pass `slug` for one theme or `slugs: [..]` for several (the stylesheet/directory slug, e.g. "astra") or `all: true` to update every theme with an available update. '
 			. 'Runs in-process under the App-Password user\'s identity via `Theme_Upgrader::bulk_upgrade()`. '
 			. 'Requires `update_themes` capability (network-admin / super_admin on multisite). '
 			. 'Updating the active theme keeps it active — files are replaced in place, no theme switch happens. '
@@ -104,9 +104,14 @@ class ThemeUpdate extends Abstract_Ability {
 					'minItems'    => 1,
 					'description' => 'Specific themes to update, by stylesheet slug (the theme directory name, e.g. "astra", "twentytwentyfour"). Mutually exclusive with `all`.',
 				),
+				'slug'  => array(
+					'type'        => 'string',
+					'pattern'     => '^[A-Za-z0-9][A-Za-z0-9._-]*$',
+					'description' => 'One theme to update, the same as `slugs: [slug]`. Mutually exclusive with `all`.',
+				),
 				'all'   => array(
 					'type'        => 'boolean',
-					'description' => 'When true, update every theme with an available update. Mutually exclusive with `slugs`.',
+					'description' => 'When true, update every theme with an available update. Mutually exclusive with `slug` / `slugs`.',
 				),
 			),
 		);
@@ -131,22 +136,24 @@ class ThemeUpdate extends Abstract_Ability {
 			return Response::error( 'On multisite, theme updates require super_admin (network-admin). The connected user lacks that role.' );
 		}
 
-		// Discriminate input shape — exactly one of `slugs` / `all` must be set.
+		// Discriminate input shape — exactly one of `slug`/`slugs` or `all` must be set.
 		$update_all     = isset( $args['all'] ) && true === $args['all'];
 		$explicit_slugs = array();
-		if ( isset( $args['slugs'] ) && is_array( $args['slugs'] ) ) {
-			foreach ( $args['slugs'] as $s ) {
-				if ( is_string( $s ) && '' !== trim( $s ) ) {
-					$explicit_slugs[] = trim( $s );
-				}
+		$requested      = isset( $args['slugs'] ) && is_array( $args['slugs'] ) ? $args['slugs'] : array();
+		if ( isset( $args['slug'] ) ) {
+			$requested[] = $args['slug'];
+		}
+		foreach ( $requested as $s ) {
+			if ( is_string( $s ) && '' !== trim( $s ) ) {
+				$explicit_slugs[] = trim( $s );
 			}
 		}
 
 		if ( $update_all && ! empty( $explicit_slugs ) ) {
-			return Response::error( 'Pass either `slugs` (specific themes) or `all: true` — not both.' );
+			return Response::error( 'Pass either `slug`/`slugs` (specific themes) or `all: true` — not both.' );
 		}
 		if ( ! $update_all && empty( $explicit_slugs ) ) {
-			return Response::error( 'Pass either `slugs` (array of theme stylesheet slugs) or `all: true`.' );
+			return Response::error( 'Pass either `slug` (one theme), `slugs` (array of theme stylesheet slugs) or `all: true`.' );
 		}
 
 		// Load WP-Admin upgrader stack — not auto-loaded in REST context.

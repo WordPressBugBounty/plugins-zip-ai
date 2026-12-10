@@ -2096,6 +2096,9 @@ body.zip-ai-popover-mode .zipwp-popover-resize--se { bottom: -4px; right: -4px; 
 :is(#chat-assistant-root, #zip-ai-snippets-root) .place-items-center{
     place-items: center;
 }
+:is(#chat-assistant-root, #zip-ai-snippets-root) .content-center{
+    align-content: center;
+}
 :is(#chat-assistant-root, #zip-ai-snippets-root) .items-start{
     align-items: flex-start;
 }
@@ -4016,8 +4019,8 @@ body.zip-ai-popover-mode .zipwp-popover-resize--se { bottom: -4px; right: -4px; 
 :is(#chat-assistant-root, #zip-ai-snippets-root) .text-primary-foreground\/60{
     color: hsl(var(--primary-foreground) / 0.6);
 }
-:is(#chat-assistant-root, #zip-ai-snippets-root) .text-primary-foreground\/70{
-    color: hsl(var(--primary-foreground) / 0.7);
+:is(#chat-assistant-root, #zip-ai-snippets-root) .text-primary-foreground\/90{
+    color: hsl(var(--primary-foreground) / 0.9);
 }
 :is(#chat-assistant-root, #zip-ai-snippets-root) .text-primary\/70{
     color: hsl(var(--primary) / 0.7);
